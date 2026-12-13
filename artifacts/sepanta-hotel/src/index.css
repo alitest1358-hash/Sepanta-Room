@@ -1666,3 +1666,10 @@ html[dir="rtl"] .next-step .dir-flip { transform: scaleX(-1); }
 .tile large, .tile b { position: relative; }
 
 /* section headers get a small photo chip next to the title */
+
+/* Brand lockup without the "HOTEL · EST. 1978" sub-line */
+.guest-top .brand { align-items: center; }
+.guest-top .brand > span:last-child { display: flex; align-items: center; line-height: 1.1; }
+/* photo card: no caption strip any more */
+.hero-photo figcaption { display: none; }
+.hero-photo { border-radius: var(--r-card); }

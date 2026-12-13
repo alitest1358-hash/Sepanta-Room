@@ -103,7 +103,6 @@ function Guest() {
       {section==="home"&&<section className="ph head-in">
         <figure className="hero-photo">
           <img src={hotelImg("facade")} alt={lang==="fa"?"نمای هتل سپنتا":lang==="ar"?"واجهة فندق سبنتا":"Sepanta Hotel entrance"} fetchPriority="high" width={721} height={1120}/>
-          <figcaption>{lang==="fa"?"هتل سپنتا · از سال ۱۳۵۷":lang==="ar"?"فندق سبنتا · منذ ١٩٧٨":"Sepanta Hotel · est. 1978"}</figcaption>
         </figure>
         <span className="ph-rule" aria-hidden="true"/>
         <p className="ph-welcome">{t.welcome}</p>
@@ -140,7 +139,7 @@ function Guest() {
   </div>
 }
 function BackHome({lang,go}:{lang:Lang;go:()=>void}){return <button className="back-home" onClick={go} data-testid="button-guest-home"><ArrowLeft size={15} className="dir-flip"/>{lang==="fa"?"خانه":lang==="ar"?"الرئيسية":"Home"}</button>}
-function Brand(){return <div className="brand"><span className="brand-mark"><Hotel size={19}/></span><span>SEPANTA<small>HOTEL · EST. 1978</small></span></div>}
+function Brand(){return <div className="brand"><span className="brand-mark"><Hotel size={19}/></span><span>SEPANTA</span></div>}
 function Empty({message}:{message:string}){return <div className="empty-state"><div className="empty-mark"><Coffee size={21}/></div><p>{message}</p></div>}
 function ErrorInline({message,retry}:{message:string;retry:()=>void}){return <div className="error-inline"><span>{message}</span><button onClick={retry} data-testid="button-retry"><RefreshCw size={14}/>Retry</button></div>}
 
