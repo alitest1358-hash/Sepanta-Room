@@ -45,6 +45,7 @@ const money = (cents: number, lang: Lang) => {
   const toman = Math.round((cents || 0) / 100);
   return `${new Intl.NumberFormat(lang === "fa" ? "fa-IR" : lang === "ar" ? "ar" : "en").format(toman)} ${lang === "en" ? "Toman" : lang === "fa" ? "تومان" : "تومان"}`;
 };
+const hotelImg = (name: string) => `${import.meta.env.BASE_URL}hotel/${name}.jpg`;
 const storageSrc = (value?: string | null) => {
   if (!value) return "";
   try {
@@ -100,6 +101,10 @@ function Guest() {
     <header className="guest-top"><Brand/><div className="guest-top-right"><span className="room-line" aria-label={lang==="fa"?"اتاق":lang==="ar"?"غرفة":"Room"}><BedDouble size={14}/><i>{lang==="fa"?"اتاق":lang==="ar"?"غرفة":"Room"}</i><b>{localDigits(room.data?.label?.replace(/^DEMO · /,"").replace(/^Room\s*/i,"")||"",lang)}</b></span><LanguagePicker lang={lang} setLang={setLocale}/></div></header>
     <main className="guest-main">
       {section==="home"&&<section className="ph head-in">
+        <figure className="hero-photo">
+          <img src={hotelImg("facade")} alt={lang==="fa"?"نمای هتل سپنتا":lang==="ar"?"واجهة فندق سبنتا":"Sepanta Hotel entrance"} fetchPriority="high" width={721} height={1120}/>
+          <figcaption>{lang==="fa"?"هتل سپنتا · از سال ۱۳۵۷":lang==="ar"?"فندق سبنتا · منذ ١٩٧٨":"Sepanta Hotel · est. 1978"}</figcaption>
+        </figure>
         <span className="ph-rule" aria-hidden="true"/>
         <p className="ph-welcome">{t.welcome}</p>
         <p className="ph-sub">{t.intro}</p>
@@ -108,9 +113,9 @@ function Guest() {
       {notice&&<div className={`notice ${notice.includes("error")?"notice-error":""}`} role="status" data-testid="status-guest-notice"><span>{notice}</span><button onClick={()=>setNotice("")} aria-label="Dismiss"><X size={16}/></button></div>}
       {section==="home"&&<>
       <section className="home-tiles" aria-label={lang==="fa"?"خدمات":lang==="ar"?"الخدمات":"Services"}>
-        <button className="tile" onClick={()=>setSection("menu")} data-testid="home-food"><span className="tile-art" aria-hidden="true"><Utensils size={26}/></span><b>{t.menu}</b><small>{lang==="fa"?"تا ۲۳:۰۰ سفارش دهید":lang==="ar"?"اطلب حتى الساعة 23:00":"Order until 23:00"}</small></button>
-        <button className="tile" onClick={()=>setSection("services")} data-testid="home-services"><span className="tile-art" aria-hidden="true"><ConciergeBell size={26}/></span><b>{t.services}</b><small>{lang==="fa"?"درخواست‌های اتاق":lang==="ar"?"طلبات الغرفة":"Room requests"}</small></button>
-        <button className="tile" onClick={()=>setSection("feedback")} data-testid="home-feedback"><span className="tile-art" aria-hidden="true"><Heart size={26}/></span><b>{t.feedback}</b><small>{lang==="fa"?"یک دقیقه، تأثیر بسیار":lang==="ar"?"دقيقة واحدة تعني الكثير":"A minute, a real difference"}</small></button>
+        <button className="tile" onClick={()=>setSection("menu")} data-testid="home-food"><span className="tile-art tile-photo" aria-hidden="true"><img src={hotelImg("dining-hall")} alt="" loading="lazy"/></span><b>{t.menu}</b><small>{lang==="fa"?"تا ۲۳:۰۰ سفارش دهید":lang==="ar"?"اطلب حتى الساعة 23:00":"Order until 23:00"}</small></button>
+        <button className="tile" onClick={()=>setSection("services")} data-testid="home-services"><span className="tile-art tile-photo" aria-hidden="true"><img src={hotelImg("lounge")} alt="" loading="lazy"/></span><b>{t.services}</b><small>{lang==="fa"?"درخواست‌های اتاق":lang==="ar"?"طلبات الغرفة":"Room requests"}</small></button>
+        <button className="tile" onClick={()=>setSection("feedback")} data-testid="home-feedback"><span className="tile-art tile-photo" aria-hidden="true"><img src={hotelImg("entrance-night")} alt="" loading="lazy"/></span><b>{t.feedback}</b><small>{lang==="fa"?"یک دقیقه، تأثیر بسیار":lang==="ar"?"دقيقة واحدة تعني الكثير":"A minute, a real difference"}</small></button>
       </section>
       {submitted&&<button className="home-track" onClick={()=>setSection("track")} data-testid="home-track"><PackageCheck size={18}/><span>{t.trackOrder}</span><ArrowLeft size={16} className="dir-flip"/></button>}
       </>}
