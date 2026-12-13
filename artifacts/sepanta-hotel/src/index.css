@@ -1673,3 +1673,36 @@ html[dir="rtl"] .next-step .dir-flip { transform: scaleX(-1); }
 /* photo card: no caption strip any more */
 .hero-photo figcaption { display: none; }
 .hero-photo { border-radius: var(--r-card); }
+
+/* ── Your room: photo gallery + facts ─────────────────────────────────── */
+.room-gallery { display: grid; gap: var(--s-2); padding-bottom: var(--s-3); }
+.room-gallery figure { margin: 0; overflow: hidden; border-radius: var(--r-card); background: var(--c-line-soft); box-shadow: var(--shadow-soft); }
+.room-gallery img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.room-hero img { aspect-ratio: 1158 / 549; }
+.room-thumbs { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-2); }
+.room-thumbs img { aspect-ratio: 1 / 1.06; }
+
+.room-facts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  margin: var(--s-1) 0 0;
+  border: 1px solid var(--c-line);
+  border-radius: var(--r-card);
+  background: var(--c-surface);
+  overflow: hidden;
+}
+.room-facts > div { padding: var(--s-2); text-align: center; }
+.room-facts > div + div { border-inline-start: 1px solid var(--c-line-soft); }
+.room-facts dt { color: var(--c-ink-2); font-size: var(--fs-xs); margin-bottom: 4px; }
+.room-facts dd {
+  margin: 0;
+  font-weight: 700;
+  color: var(--c-ink);
+  font-size: var(--fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+html[lang="fa"] .room-facts dd { font-size: var(--fs-base); }
+
+.room-facts dd.digits-ltr { direction: ltr; unicode-bidi: isolate; white-space: nowrap; }
+/* the room page heading should sit right under the rail */
+.room-gallery { padding-top: 2px; }

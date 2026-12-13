@@ -75,7 +75,7 @@ function Guest() {
   const room=API.useGetGuestRoom(params,{query:{enabled:token.length>=40,queryKey:API.getGetGuestRoomQueryKey(params)}});
   const menu=API.useGetMenu();
   const place=API.usePlaceOrder(), service=API.useCreateServiceRequest(), feedback=API.useSubmitFeedback();
-  const [section,setSection]=useState<"home"|"menu"|"services"|"feedback"|"track">("home");
+  const [section,setSection]=useState<"home"|"menu"|"room"|"services"|"feedback"|"track">("home");
   const [category,setCategory]=useState("");
   const [cart,setCart]=useState<Record<string,number>>({});
   const [submitted,setSubmitted]=useState<{token:string;id:string}|null>(()=>{try{const v=JSON.parse(sessionStorage.getItem("sepanta-active-order")||"null");return v&&typeof v.token==="string"&&v.token.length>=40&&typeof v.id==="string"?v:null}catch{return null}});
@@ -108,8 +108,25 @@ function Guest() {
         <p className="ph-welcome">{t.welcome}</p>
         <p className="ph-sub">{t.intro}</p>
       </section>}
-      <nav className="guest-tabs" aria-label="Guest services">{([["home",HomeIcon,lang==="fa"?"خانه":lang==="ar"?"الرئيسية":"Home"],["menu",Utensils,t.menu],["services",ConciergeBell,t.services],["feedback",Heart,t.feedback],...(submitted?[["track",PackageCheck,t.trackOrder] as [string,typeof PackageCheck,string]]:[])] as [string,typeof Utensils,string][]).map(([id,Icon,label])=><button key={id} className={section===id?"active":""} onClick={()=>setSection(id as typeof section)} data-testid={`tab-guest-${id}`}><Icon size={17}/><span>{label}</span></button>)}</nav>
+      <nav className="guest-tabs" aria-label="Guest services">{([["home",HomeIcon,lang==="fa"?"خانه":lang==="ar"?"الرئيسية":"Home"],["menu",Utensils,t.menu],["room",BedDouble,lang==="fa"?"اتاق":lang==="ar"?"الغرفة":"Your room"],["services",ConciergeBell,t.services],["feedback",Heart,t.feedback],...(submitted?[["track",PackageCheck,t.trackOrder] as [string,typeof PackageCheck,string]]:[])] as [string,typeof Utensils,string][]).map(([id,Icon,label])=><button key={id} className={section===id?"active":""} onClick={()=>setSection(id as typeof section)} data-testid={`tab-guest-${id}`}><Icon size={17}/><span>{label}</span></button>)}</nav>
       {notice&&<div className={`notice ${notice.includes("error")?"notice-error":""}`} role="status" data-testid="status-guest-notice"><span>{notice}</span><button onClick={()=>setNotice("")} aria-label="Dismiss"><X size={16}/></button></div>}
+      {section==="room"&&<><section className="ph head-in">
+        <span className="ph-rule" aria-hidden="true"/>
+        <p className="ph-welcome">{t.room}</p>
+        <p className="ph-sub">{lang==="fa"?"اتاق شما در هتل سپنتا":lang==="ar"?"غرفتك في فندق سبنتا":"Your room at Sepanta"}</p>
+      </section>
+      <div className="room-gallery">
+        <figure className="room-hero"><img src={hotelImg("room-bed")} alt={lang==="fa"?"تخت اتاق":lang==="ar"?"سرير الغرفة":"Room bed"} loading="lazy" width={1158} height={549}/></figure>
+        <div className="room-thumbs">
+          <figure><img src={hotelImg("room-vanity")} alt={lang==="fa"?"میز آرایش":lang==="ar"?"طاولة الزينة":"Vanity area"} loading="lazy" width={573} height={630}/></figure>
+          <figure><img src={hotelImg("room-chair")} alt={lang==="fa"?"صندلی اتاق":lang==="ar"?"كرسي الغرفة":"Armchair"} loading="lazy" width={564} height={630}/></figure>
+        </div>
+        <dl className="room-facts">
+          <div><dt>{lang==="fa"?"اتاق":lang==="ar"?"الغرفة":"Room"}</dt><dd>{localDigits(room.data?.label?.replace(/^DEMO · /,"").replace(/^Room\s*/i,"")||"",lang)}</dd></div>
+          <div><dt>{lang==="fa"?"سرویس غذا":lang==="ar"?"خدمة الطعام":"Dining"}</dt><dd className="digits-ltr">07:00 — 23:00</dd></div>
+          <div><dt>{lang==="fa"?"پشتیبانی":lang==="ar"?"الدعم":"Support"}</dt><dd>{lang==="fa"?"۲۴ ساعته":lang==="ar"?"٢٤ ساعة":"24 hours"}</dd></div>
+        </dl>
+      </div></>}
       {section==="home"&&<>
       <section className="home-tiles" aria-label={lang==="fa"?"خدمات":lang==="ar"?"الخدمات":"Services"}>
         <button className="tile" onClick={()=>setSection("menu")} data-testid="home-food"><span className="tile-art tile-photo" aria-hidden="true"><img src={hotelImg("dining-hall")} alt="" loading="lazy"/></span><b>{t.menu}</b><small>{lang==="fa"?"تا ۲۳:۰۰ سفارش دهید":lang==="ar"?"اطلب حتى الساعة 23:00":"Order until 23:00"}</small></button>
