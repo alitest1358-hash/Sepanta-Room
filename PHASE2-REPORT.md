@@ -5,6 +5,18 @@
 
 ---
 
+## ۰. همگام‌سازی با commit همکار دیگر (`dba6be5`)
+
+در میانه کار، ایجنت دیگری روی همان مخزن commit و push کرد (`dba6be5` — "Complete spec gaps and fix audit findings"). طبق قواعد handoff آن را بررسی و merge کردم، هیچ‌کدام از تغییراتش حذف نشد:
+
+**از آن‌ها پذیرفته/حفظ شد:** README راه‌اندازی، حذف کامل CORS باز، `storedImageUrl` برای نگه‌داشتن تصاویر relative، آمار جدید داشبورد (`totalOrders`, `newOrders`, `totalFeedback` + contract/zod/client)، مخفی‌کردن roomLabel برای بازخورد ناشناس، «ویرایش شماره اتاق» در پنل، آلارم خطای mutation در admin، پیام «لغو شد» در پیگیری سفارش، polling صفحه‌های requests/feedback، Schema `bigint` برای مبالغ.
+
+**از نسخه من حفظ شد (تعارض‌ها به این سمت حل شد):** rate limiter تست‌شده (به‌جای quick-limit آن‌ها)، پنل کامل سه‌زبانه (به‌جای نسخه انگلیسی جزئی‌تر آنها)، تاریخچه درخواست، dedupe سفارش، guard وضعیت درخواست، error handler JSON.
+
+**تغییر رفتاری که با merge حل شد:** ایجنت دیگر هم توقف اتاق را از چرخش توکن جدا کرده بود (هم‌راستا با تصمیم الف) — تأیید و ادغام شد.
+
+**پس از merge:** `pnpm run typecheck` ۴/۴ PASS، `drizzle push` (bigint) اعمال شد، API ری‌استارت و smoke کامل، و **مجموعه ۷ تست Playwright مهمان دوباره ۷/۷ PASS**.
+
 ## ۱. فایل‌های تغییرکرده
 
 | فایل | تغییر |
