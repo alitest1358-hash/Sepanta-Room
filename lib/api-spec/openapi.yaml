@@ -661,8 +661,11 @@ components:
         activeRooms: { type: integer }
         averageRating: { type: number }
         todayOrders: { type: integer }
+        totalOrders: { type: integer }
+        newOrders: { type: integer }
+        totalFeedback: { type: integer }
         recentOrders: { type: array, items: { $ref: "#/components/schemas/AdminOrder" } }
-      required: [activeOrders, pendingRequests, activeRooms, averageRating, todayOrders, recentOrders]
+      required: [activeOrders, pendingRequests, activeRooms, averageRating, todayOrders, recentOrders, totalOrders, newOrders, totalFeedback]
     AdminOrder:
       type: object
       properties:

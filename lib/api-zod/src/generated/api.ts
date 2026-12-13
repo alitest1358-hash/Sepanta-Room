@@ -226,6 +226,9 @@ export const GetAdminDashboardResponse = zod.object({
   "activeRooms": zod.int(),
   "averageRating": zod.number(),
   "todayOrders": zod.int(),
+  "totalOrders": zod.int(),
+  "newOrders": zod.int(),
+  "totalFeedback": zod.int(),
   "recentOrders": zod.array(zod.object({
   "id": zod.uuid(),
   "roomLabel": zod.string(),

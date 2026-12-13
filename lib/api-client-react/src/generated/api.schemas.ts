@@ -235,6 +235,9 @@ export interface DashboardSummary {
   activeRooms: number;
   averageRating: number;
   todayOrders: number;
+  totalOrders: number;
+  newOrders: number;
+  totalFeedback: number;
   recentOrders: AdminOrder[];
 }
 

@@ -1,7 +1,6 @@
 import express, { type Express } from "express";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import cors from "cors";
 import pinoHttp from "pino-http";
 import { clerkMiddleware } from "@clerk/express";
 import { publishableKeyFromHost } from "@clerk/shared/keys";
@@ -38,7 +37,6 @@ app.use(
   }),
 );
 app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
-app.use(cors({ credentials: true, origin: true }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(
@@ -49,6 +47,21 @@ app.use(
     ),
   })),
 );
+
+// Simple in-memory limit for guest submissions, per room token.
+const hits = new Map<string, { n: number; until: number }>();
+app.post(["/api/orders", "/api/service-requests", "/api/feedback"], (req, res, next) => {
+  const now = Date.now();
+  if (hits.size > 5000) hits.clear();
+  const key = String(req.body?.roomToken ?? req.ip);
+  const hit = hits.get(key);
+  if (!hit || hit.until < now) hits.set(key, { n: 1, until: now + 60_000 });
+  else if (++hit.n > 15) {
+    res.status(429).json({ error: "Too many requests. Please wait a minute." });
+    return;
+  }
+  next();
+});
 
 app.use("/api", router);
 

@@ -78,6 +78,13 @@ function createRoomQrUrl(req: Request, token: string): string {
   return new URL(`/?roomToken=${encodeURIComponent(token)}`, baseUrl).toString();
 }
 
+// Keep same-host images relative so they survive a domain change.
+function storedImageUrl(req: Request, value: string | null | undefined): string | null {
+  if (!value) return null;
+  const url = new URL(value);
+  return url.host === req.get("host") ? url.pathname + url.search : value;
+}
+
 function absolutizeImageUrl(req: Request, imageUrl: string | null): string | null {
   if (!imageUrl) return null;
   try {
@@ -328,6 +335,11 @@ router.get("/admin/dashboard", async (_req, res): Promise<void> => {
       .from(guestFeedbackTable),
     loadOrders().then((orders) => orders.slice(0, 5)),
   ]);
+  const [[allOrders], [newOrders], [allFeedback]] = await Promise.all([
+    db.select({ value: count() }).from(guestOrdersTable),
+    db.select({ value: count() }).from(guestOrdersTable).where(eq(guestOrdersTable.status, "new")),
+    db.select({ value: count() }).from(guestFeedbackTable),
+  ]);
   const ratingValues = ratingRows[0];
   const ratingNumbers = [
     ratingValues?.hotel,
@@ -350,6 +362,9 @@ router.get("/admin/dashboard", async (_req, res): Promise<void> => {
       averageRating: Number(averageRating.toFixed(1)),
       todayOrders: Number(todayOrderRows[0]?.value ?? 0),
       recentOrders,
+      totalOrders: allOrders.value,
+      newOrders: newOrders.value,
+      totalFeedback: allFeedback.value,
     }),
   );
 });
@@ -500,6 +515,7 @@ router.get("/admin/feedback", async (req, res): Promise<void> => {
       averageStaff: Number(averages?.staff ?? 0),
       items: feedbackRows.map((item) => ({
         ...item,
+        roomLabel: item.anonymous ? "" : item.roomLabel,
         createdAt: item.createdAt.toISOString(),
       })),
     }),
@@ -600,9 +616,9 @@ router.post("/admin/products", async (req, res): Promise<void> => {
   }
   const [product] = await db
     .insert(menuProductsTable)
-    .values({ ...body.data, imageUrl: body.data.imageUrl ?? null })
+    .values({ ...body.data, imageUrl: storedImageUrl(req, body.data.imageUrl) })
     .returning();
-  res.status(201).json(CreateAdminProductResponse.parse(product));
+  res.status(201).json(CreateAdminProductResponse.parse({ ...product, imageUrl: absolutizeImageUrl(req, product.imageUrl) }));
 });
 
 router.patch("/admin/products/:id", async (req, res): Promise<void> => {
@@ -623,14 +639,14 @@ router.patch("/admin/products/:id", async (req, res): Promise<void> => {
   }
   const [product] = await db
     .update(menuProductsTable)
-    .set({ ...body.data, imageUrl: body.data.imageUrl ?? null })
+    .set({ ...body.data, imageUrl: storedImageUrl(req, body.data.imageUrl) })
     .where(eq(menuProductsTable.id, params.data.id))
     .returning();
   if (!product) {
     res.status(404).json({ error: "Product not found" });
     return;
   }
-  res.json(UpdateAdminProductResponse.parse(product));
+  res.json(UpdateAdminProductResponse.parse({ ...product, imageUrl: absolutizeImageUrl(req, product.imageUrl) }));
 });
 
 router.delete("/admin/products/:id", async (req, res): Promise<void> => {
@@ -709,13 +725,10 @@ router.patch("/admin/rooms/:id", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Room not found" });
     return;
   }
-  const tokenHash = current.active && !body.data.active
-    ? (await createRoomToken()).tokenHash
-    : current.tokenHash;
   try {
     const [room] = await db
       .update(hotelRoomsTable)
-      .set({ label: body.data.label.trim(), active: body.data.active, tokenHash })
+      .set({ label: body.data.label.trim(), active: body.data.active })
       .where(eq(hotelRoomsTable.id, current.id))
       .returning({
         id: hotelRoomsTable.id,
