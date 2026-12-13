@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "Sepanta Hotel"
+description = "A multilingual digital guest service platform for Sepanta Hotel, with secure room QR access, room-service ordering, guest requests and feedback, plus a protected hotel admin dashboard."
+version = "1.0.0"
+id = "artifacts/sepanta-hotel"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 21737
+
+[services.development]
+run = "pnpm --filter @workspace/sepanta-hotel run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/sepanta-hotel", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/sepanta-hotel/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "21737"
+BASE_PATH = "/"

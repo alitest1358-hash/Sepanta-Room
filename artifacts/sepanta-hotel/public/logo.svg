@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 40" role="img" aria-label="Sepanta Hotel">
+  <rect width="40" height="40" rx="12" fill="#286356"/>
+  <path d="M11 29V12h18v17M14 29V16h12v13M18 20h4M18 24h4" fill="none" stroke="#f7f3e9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="49" y="22" fill="#21463d" font-family="Manrope, sans-serif" font-size="17" font-weight="800" letter-spacing="1.4">SEPANTA</text>
+  <text x="50" y="33" fill="#71817c" font-family="DM Sans, sans-serif" font-size="7" font-weight="700" letter-spacing="2.5">HOTEL</text>
+</svg>
