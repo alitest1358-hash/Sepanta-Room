@@ -1,4 +1,6 @@
 import express, { type Express } from "express";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import cors from "cors";
 import pinoHttp from "pino-http";
 import { clerkMiddleware } from "@clerk/express";
@@ -49,5 +51,22 @@ app.use(
 );
 
 app.use("/api", router);
+
+/**
+ * Menu photos live in artifacts/sepanta-hotel/public/menu and are stored in
+ * the DB as root-relative paths (e.g. /menu/sepanta-breakfast.jpg). On Replit
+ * the platform router served those files next to the web app; when running
+ * elsewhere (docker, local dev, any single-origin deploy) Express has to serve
+ * them itself so the absolute URLs the API hands out actually resolve.
+ * Override the lookup location with MENU_IMAGES_DIR if needed.
+ */
+const artifactsRoot = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../..",
+);
+const menuImagesDir =
+  process.env.MENU_IMAGES_DIR?.trim() ||
+  path.join(artifactsRoot, "sepanta-hotel/public/menu");
+app.use("/menu", express.static(menuImagesDir, { maxAge: "7d" }));
 
 export default app;
