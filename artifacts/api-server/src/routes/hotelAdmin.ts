@@ -99,6 +99,18 @@ async function createRoomToken() {
   return { rawToken, tokenHash: hashSecret(rawToken) };
 }
 
+/**
+ * Service requests: staff can move a request forward or reassign it freely,
+ * but finished items stay finished (no accidental reopen of archived work)
+ * and only an assigned request can be sent back to "new" (unassign).
+ */
+function requestStatusCanTransition(current: string, next: string): boolean {
+  if (current === next) return true;
+  if (current === "completed" || current === "cancelled") return false;
+  if (next === "new") return current === "assigned";
+  return true;
+}
+
 function orderStatusCanTransition(current: string, next: string): boolean {
   const transitions: Record<string, string[]> = {
     new: ["accepted", "cancelled"],
@@ -437,6 +449,12 @@ router.patch("/admin/requests/:id", async (req, res): Promise<void> => {
     return;
   }
   const nextStatus = body.data.status ?? current.status;
+  if (!requestStatusCanTransition(current.status, nextStatus)) {
+    res.status(409).json({
+      error: `Request cannot move from ${current.status} to ${nextStatus}`,
+    });
+    return;
+  }
   const nextAssignee =
     "assignedTo" in body.data ? body.data.assignedTo?.trim() || null : current.assignedTo;
   const changed =
@@ -684,12 +702,17 @@ router.post("/admin/rooms", async (req, res): Promise<void> => {
     res.status(400).json({ error: "Room details are invalid" });
     return;
   }
+  const label = body.data.label.trim();
+  if (!label) {
+    res.status(400).json({ error: "Room label is required" });
+    return;
+  }
   const token = await createRoomToken();
   try {
     const [room] = await db
       .insert(hotelRoomsTable)
       .values({
-        label: body.data.label.trim(),
+        label,
         active: body.data.active,
         tokenHash: token.tokenHash,
       })
@@ -716,6 +739,10 @@ router.patch("/admin/rooms/:id", async (req, res): Promise<void> => {
     res.status(400).json({ error: "Room update is invalid" });
     return;
   }
+  if (!body.data.label.trim()) {
+    res.status(400).json({ error: "Room label is required" });
+    return;
+  }
   const [current] = await db
     .select()
     .from(hotelRoomsTable)
@@ -725,6 +752,9 @@ router.patch("/admin/rooms/:id", async (req, res): Promise<void> => {
     res.status(404).json({ error: "Room not found" });
     return;
   }
+  // Per policy (option A): pausing a room must NOT rotate its token — the
+  // printed QR card keeps working again once the room is reactivated. Only
+  // an explicit "regenerate QR" call revokes the current token.
   try {
     const [room] = await db
       .update(hotelRoomsTable)

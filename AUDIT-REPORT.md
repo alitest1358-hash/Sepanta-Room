@@ -102,7 +102,7 @@ Codegen (Orval → `api-client-react`, Zod → `api-zod`) همگام است؛ د
 | B3 | **MEDIUM** | Status transition درخواست خدمات **هیچ محدودیتی ندارد**: هر status به هر status (حتی از `completed` به `new`). سفارش محدود شده (خوب) ولی درخواست‌ها نه. |
 | B4 | **MEDIUM** | `POST /api/orders` بدون idempotency: اگر مهمان دوبار Submit بزند (شبکه کند) دو سفارش ثبت می‌شود. |
 | B5 | LOW | `POST /api/service-requests` و `/api/feedback` هر تعداد تکراری را قبول می‌کنند (حتی از یک اتاق). |
-| B6 | LOW | `notes` سقف ۵۰۰ دارد (✅)، اما `details` سرویس‌ریکوئست و `comment` feedback سقف؟ — بررسی شد: Zod برای این‌ها `max` دارد یا ندارد؟ **یافته:** `createServiceRequestDetails` و `submitFeedbackComment` سقف ندارند (فقط `zod.string()`) → ورودی چند مگابایتی تا سقف `express.json` default (۱۰۰kb) رد نمی‌شود ولی تا ۱۰۰kb قبول می‌شود. پیش‌بینی fix: `max(2000)`/`max(500)` مثل بقیه. |
+| B6 | LOW | ~~سقف طول details/comment~~ **تصحیح در بازبینی دقیق‌تر:** هر دو از قبل سقف دارند (`details` max ۱۰۰۰، `comment` max ۲۰۰۰ در Zod). این مورد بسته شد — نیازی به fix نیست. |
 | B7 | LOW | عمق خطای سرور: خطاهای غیرمنتظره `throw` می‌شوند → Express پیش‌فرض HTML error با stack در dev. در production باید error handler JSON با لاگ داشته باشیم. |
 
 ## ۸. مسیر مهمان — Playwright (رندر واقعی)

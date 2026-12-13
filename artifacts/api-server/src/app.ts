@@ -1,5 +1,6 @@
 import express, { type Express } from "express";
 import path from "node:path";
+import cors from "cors";
 import { fileURLToPath } from "node:url";
 import pinoHttp from "pino-http";
 import { clerkMiddleware } from "@clerk/express";
@@ -37,6 +38,15 @@ app.use(
   }),
 );
 app.use(CLERK_PROXY_PATH, clerkProxyMiddleware());
+// Same-origin by default (upstream removed the open CORS above). Only mount a
+// CORS layer when the frontend really lives on another origin.
+const corsOrigins = (process.env.CORS_ORIGINS ?? "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter((origin) => origin.length > 0);
+if (corsOrigins.length > 0) {
+  app.use(cors({ credentials: true, origin: corsOrigins }));
+}
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use(
@@ -47,21 +57,6 @@ app.use(
     ),
   })),
 );
-
-// Simple in-memory limit for guest submissions, per room token.
-const hits = new Map<string, { n: number; until: number }>();
-app.post(["/api/orders", "/api/service-requests", "/api/feedback"], (req, res, next) => {
-  const now = Date.now();
-  if (hits.size > 5000) hits.clear();
-  const key = String(req.body?.roomToken ?? req.ip);
-  const hit = hits.get(key);
-  if (!hit || hit.until < now) hits.set(key, { n: 1, until: now + 60_000 });
-  else if (++hit.n > 15) {
-    res.status(429).json({ error: "Too many requests. Please wait a minute." });
-    return;
-  }
-  next();
-});
 
 app.use("/api", router);
 
@@ -81,5 +76,19 @@ const menuImagesDir =
   process.env.MENU_IMAGES_DIR?.trim() ||
   path.join(artifactsRoot, "sepanta-hotel/public/menu");
 app.use("/menu", express.static(menuImagesDir, { maxAge: "7d" }));
+
+/** Never leak HTML stack traces; log server-side and answer in JSON. */
+app.use(
+  (
+    error: unknown,
+    req: express.Request,
+    res: express.Response,
+    _next: express.NextFunction,
+  ): void => {
+    req.log?.error({ err: error }, "Unhandled request error");
+    if (res.headersSent) return;
+    res.status(500).json({ error: "Something went wrong. Please try again." });
+  },
+);
 
 export default app;

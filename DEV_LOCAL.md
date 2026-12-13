@@ -85,6 +85,17 @@ After that every staff member signs in at `/sign-in`; you add them in the
 | `lib/db/scripts/make-demo-room.mts` | Prints a working guest QR URL for a demo room (tokens are hashed in the DB, so they can't be recovered later). |
 | `.env.example` | Documents every env var the two services read. |
 | `.gitignore` | Added `.env` / `.env.local` so keys are never committed. |
+| `artifacts/api-server/src/lib/rateLimit.ts` | In-process rate limiting (per room token + per IP) for guest write endpoints. |
+| `artifacts/api-server/src/app.ts` | CORS is now same-origin by default; set `CORS_ORIGINS` for a cross-origin frontend. Global JSON error handler. |
+| `lib/db/scripts/purge-demo.mts` | `--apply` removes ALL demo rooms/menu and guest data attached to demo rooms. Dry-run by default. |
+
+## 5b. Demo data lifecycle
+
+- `seed-demo` seeds demo rooms + menu (`isDemo` flags).
+- `make-demo-room.mts` gives you a working guest QR link for a demo room.
+- `purge-demo.mts` (in `lib/db/scripts/`) removes every demo room, demo
+  category/product and any guest data attached to demo rooms. Run it before
+  entering real hotel data. Real rooms/products are never touched.
 
 ## 6. Production notes
 

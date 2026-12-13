@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
-import { and, eq, inArray } from "drizzle-orm";
-import { Router, type IRouter } from "express";
+import { and, eq, gte, inArray } from "drizzle-orm";
+import { Router, type IRouter, type RequestHandler } from "express";
 import {
   CreateServiceRequestBody,
   CreateServiceRequestResponse,
@@ -14,6 +14,7 @@ import {
   SubmitFeedbackBody,
   SubmitFeedbackResponse,
 } from "@workspace/api-zod";
+import { rateLimit } from "../lib/rateLimit";
 import {
   db,
   guestFeedbackTable,
@@ -28,8 +29,94 @@ import {
 
 const router: IRouter = Router();
 
+/**
+ * Guest write endpoints are unauthenticated by design (the room QR token is the
+ * credential), so they are the easiest thing for a malicious guest to spam.
+ *
+ * Every guest in the hotel shares one NAT IP (the hotel Wi-Fi), so strict
+ * limits are keyed per room token and a generous per-IP cap catches floods
+ * from a single device. Tokens are hashed before they are used as map keys.
+ */
+function roomKey(req: { body?: { roomToken?: unknown } }): string {
+  const token = typeof req.body?.roomToken === "string" ? req.body.roomToken : "";
+  return token ? `room:${hashSecret(token).slice(0, 24)}` : "room:anonymous";
+}
+
+const orderLimiter: RequestHandler[] = [
+  rateLimit({ name: "orders-room", windowMs: 10 * 60_000, max: 10, keyOf: roomKey }),
+  rateLimit({ name: "orders-ip", windowMs: 10 * 60_000, max: 120 }),
+];
+
+const serviceRequestLimiter: RequestHandler[] = [
+  rateLimit({ name: "requests-room", windowMs: 10 * 60_000, max: 8, keyOf: roomKey }),
+  rateLimit({ name: "requests-ip", windowMs: 10 * 60_000, max: 80 }),
+];
+
+const feedbackLimiter: RequestHandler[] = [
+  rateLimit({ name: "feedback-room", windowMs: 60 * 60_000, max: 3, keyOf: roomKey }),
+  rateLimit({ name: "feedback-ip", windowMs: 60 * 60_000, max: 60 }),
+];
+
+const trackingLimiter = rateLimit({
+  name: "order-tracking",
+  windowMs: 5 * 60_000,
+  max: 60,
+});
+const roomLookupLimiter = rateLimit({
+  name: "room-lookup",
+  windowMs: 5 * 60_000,
+  max: 120,
+});
+
 function hashSecret(value: string): string {
   return createHash("sha256").update(value).digest("hex");
+}
+
+/** An identical order from the same room inside this window is a double-tap. */
+const DUPLICATE_ORDER_WINDOW_MS = 45_000;
+
+function sameItemsSignature(
+  incoming: Array<{ productId: string; quantity: number; notes?: string | null }>,
+  existing: Array<{ productId: string | null; quantity: number; notes: string | null }>,
+): boolean {
+  if (incoming.length !== existing.length) return false;
+  const sign = (item: { productId: string | null; quantity: number; notes?: string | null }) =>
+    `${item.productId}|${item.quantity}|${(item.notes ?? "").trim()}`;
+  return incoming.map(sign).sort().join("\n") === existing.map(sign).sort().join("\n");
+}
+
+/**
+ * Guards against double-submits and retries: if the same room sent the exact
+ * same order moments ago, reuse that order (and hand out a fresh tracking
+ * token so the client always ends up with a working tracker link).
+ */
+async function findRecentDuplicateOrder(
+  roomId: string,
+  totalCents: number,
+  items: Array<{ productId: string; quantity: number; notes?: string | null }>,
+) {
+  const candidates = await db
+    .select()
+    .from(guestOrdersTable)
+    .where(
+      and(
+        eq(guestOrdersTable.roomId, roomId),
+        eq(guestOrdersTable.totalCents, totalCents),
+        gte(guestOrdersTable.createdAt, new Date(Date.now() - DUPLICATE_ORDER_WINDOW_MS)),
+      ),
+    );
+  for (const candidate of candidates) {
+    const existingItems = await db
+      .select({
+        productId: guestOrderItemsTable.productId,
+        quantity: guestOrderItemsTable.quantity,
+        notes: guestOrderItemsTable.notes,
+      })
+      .from(guestOrderItemsTable)
+      .where(eq(guestOrderItemsTable.orderId, candidate.id));
+    if (sameItemsSignature(items, existingItems)) return candidate;
+  }
+  return null;
 }
 
 async function findRoomByToken(token: string) {
@@ -46,7 +133,7 @@ async function findRoomByToken(token: string) {
   return room;
 }
 
-router.get("/guest/room", async (req, res): Promise<void> => {
+router.get("/guest/room", roomLookupLimiter, async (req, res): Promise<void> => {
   const params = GetGuestRoomQueryParams.safeParse(req.query);
   if (!params.success) {
     res.status(404).json({ error: "Room QR code is invalid or inactive" });
@@ -96,7 +183,7 @@ router.get("/menu", async (req, res): Promise<void> => {
   );
 });
 
-router.post("/orders", async (req, res): Promise<void> => {
+router.post("/orders", ...orderLimiter, async (req, res): Promise<void> => {
   const parsed = PlaceOrderBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Order details are invalid" });
@@ -113,6 +200,39 @@ router.post("/orders", async (req, res): Promise<void> => {
   if (uniqueProductIds.length !== items.length) {
     res.status(400).json({ error: "Each menu item can only appear once per order" });
     return;
+  }
+
+  // Pre-flight duplicate check (cheap read) so a double-tap never creates a
+  // second order. The authoritative total is still recomputed inside the
+  // transaction below — this read only detects *identical* earlier orders.
+  const preflightProducts = await db
+    .select({ id: menuProductsTable.id, priceCents: menuProductsTable.priceCents })
+    .from(menuProductsTable)
+    .where(inArray(menuProductsTable.id, uniqueProductIds));
+  if (preflightProducts.length === uniqueProductIds.length) {
+    const priceById = new Map(preflightProducts.map((row) => [row.id, row.priceCents]));
+    const preflightTotal = items.reduce(
+      (total, item) => total + (priceById.get(item.productId) ?? 0) * item.quantity,
+      0,
+    );
+    const duplicate = await findRecentDuplicateOrder(room.id, preflightTotal, items);
+    if (duplicate) {
+      const retryTrackingToken = randomBytes(32).toString("base64url");
+      await db
+        .update(guestOrdersTable)
+        .set({ trackingTokenHash: hashSecret(retryTrackingToken) })
+        .where(eq(guestOrdersTable.id, duplicate.id));
+      res.status(201).json(
+        PlaceOrderResponse.parse({
+          id: duplicate.id,
+          trackingToken: retryTrackingToken,
+          totalCents: duplicate.totalCents,
+          status: duplicate.status,
+          paymentStatus: duplicate.paymentStatus,
+        }),
+      );
+      return;
+    }
   }
 
   const trackingToken = randomBytes(32).toString("base64url");
@@ -206,7 +326,7 @@ router.post("/orders", async (req, res): Promise<void> => {
   );
 });
 
-router.get("/guest/orders/:trackingToken", async (req, res): Promise<void> => {
+router.get("/guest/orders/:trackingToken", trackingLimiter, async (req, res): Promise<void> => {
   const params = GetGuestOrderParams.safeParse(req.params);
   if (!params.success) {
     res.status(404).json({ error: "Order was not found" });
@@ -233,7 +353,7 @@ router.get("/guest/orders/:trackingToken", async (req, res): Promise<void> => {
   );
 });
 
-router.post("/service-requests", async (req, res): Promise<void> => {
+router.post("/service-requests", ...serviceRequestLimiter, async (req, res): Promise<void> => {
   const parsed = CreateServiceRequestBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Service request details are invalid" });
@@ -285,7 +405,7 @@ router.post("/service-requests", async (req, res): Promise<void> => {
   );
 });
 
-router.post("/feedback", async (req, res): Promise<void> => {
+router.post("/feedback", ...feedbackLimiter, async (req, res): Promise<void> => {
   const parsed = SubmitFeedbackBody.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: "Feedback details are invalid" });
