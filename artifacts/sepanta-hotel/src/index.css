@@ -1574,3 +1574,52 @@ html[dir="rtl"] .order-dock .btn svg { transform: scaleX(-1); }
 
 @keyframes rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @keyframes dock-up { from { transform: translateY(12px); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* ── Admin: order row actions + toasts ───────────────────────────────── */
+.order-actions { display: flex; align-items: center; gap: 8px; justify-self: end; }
+.next-step {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 38px; padding: 0 14px;
+  border: 0; border-radius: 10px;
+  background: var(--v2-green); color: #fff;
+  font-size: 12px; font-weight: 700;
+  transition: background 160ms ease;
+}
+.next-step:hover { background: var(--v2-green-deep); }
+.next-step .dir-flip { transform: none; }
+html[dir="rtl"] .next-step .dir-flip { transform: scaleX(-1); }
+.order-actions select {
+  width: 44px; min-height: 38px; padding: 0 6px;
+  border: 1px solid var(--v2-line); border-radius: 10px;
+  background: #fff; color: #55645f; font-size: 13px;
+  cursor: pointer;
+}
+.order-actions select:focus-visible { outline: 3px solid rgba(201,154,69,.55); outline-offset: 2px; }
+
+.toast-host {
+  position: fixed; inset-inline-end: 24px; top: 78px; z-index: 90;
+  display: flex; flex-direction: column; gap: 8px;
+  max-width: min(420px, calc(100vw - 48px));
+}
+.toast {
+  display: flex; align-items: flex-start; gap: 10px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: #fff; color: var(--v2-ink);
+  border: 1px solid var(--v2-line);
+  box-shadow: 0 12px 32px rgba(20,35,29,.16);
+  font-size: 12.5px; line-height: 1.6;
+  animation: toast-in 200ms ease both;
+}
+.toast-error { border-color: #ecd3cd; background: #fdf3f1; color: #8f2b24; }
+.toast-success { border-color: #cfe2d3; background: #f0f7f1; color: #24563c; }
+.toast button { flex: 0 0 auto; color: inherit; opacity: .6; padding: 2px; }
+.toast button:hover { opacity: 1; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+/* status chip must never wrap under the action button */
+.admin-order .status-tag { white-space: nowrap; justify-self: end; }
+.admin-order { align-items: center; }
+/* Give the action cluster room: status chip + next-step + overflow menu */
+.admin-order { grid-template-columns: 1.1fr 1.15fr .7fr .62fr auto; }
+.admin-order .status-tag { margin-inline-end: 2px; }

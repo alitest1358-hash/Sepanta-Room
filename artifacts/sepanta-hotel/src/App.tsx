@@ -9,10 +9,21 @@ import type { MenuProduct, MenuCategory, HotelRoom } from "@workspace/api-client
 import { Activity, ArrowDownLeft, ArrowLeft, ArrowRight, BedDouble, Check, ChefHat, ChevronDown, CircleHelp, Clock3, Coffee, ConciergeBell, DoorOpen, Globe2, Heart, Home as HomeIcon, Hotel, ImagePlus, LogOut, Menu as MenuIcon, MessageSquareText, Minus, PackageCheck, Plus, RefreshCw, Search, Send, Settings, ShieldCheck, ShoppingBag, Sparkles, Star, TicketCheck, Utensils, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 
+// Toast bus: admin mutations report errors politely instead of window.alert().
+type ToastMsg = { id: number; text: string; tone: "error" | "success" };
+const toastBus = {
+  listeners: new Set<(t: ToastMsg) => void>(),
+  push(text: string, tone: "error" | "success" = "error") {
+    const msg = { id: Date.now() + Math.random(), text, tone };
+    this.listeners.forEach(l => l(msg));
+  },
+  subscribe(l: (t: ToastMsg) => void) { this.listeners.add(l); return () => { this.listeners.delete(l); }; },
+};
 const queryClient = new QueryClient({
   mutationCache: new MutationCache({
     onError: (e) => {
-      if (window.location.pathname.includes("/admin")) window.alert(e.message);
+      const clean = errText(e).replace(/^HTTP\s+\d{3}[^:]*:\s*/i, "");
+      if (window.location.pathname.includes("/admin")) toastBus.push(clean, "error");
     },
   }),
   defaultOptions: { queries: { retry: 1, staleTime: 20_000 } },
@@ -348,7 +359,7 @@ function AdminShell({children,titleKey}:{children:React.ReactNode;titleKey:"dash
   const subMap:{[k in "dashboard"|"orders"|"menuAdmin"|"rooms"|"requests"|"feedbackAdmin"]:AdminWordKey}={dashboard:"overviewSub",orders:"ordersSub",menuAdmin:"menuSub",rooms:"roomsSub",requests:"requestsSub",feedbackAdmin:"feedbackSub"};
   const localeTitle=i18n.t(titleMap[titleKey]);
   const localeSub=i18n.t(subMap[titleKey]);
-  return <div className="admin-app" dir={dir(adminLang)}><aside className={`admin-sidebar ${mobile?"open":""}`}><div className="side-brand"><Brand/><span className="hotel-live"><span className="status-dot"/> {i18n.t("operationsLive").toUpperCase()}</span></div><div className="side-label">{i18n.t("workspace")}</div><nav className="side-nav">{navItems.map(([path,key,Icon])=><Link href={path} key={path} onClick={()=>setMobile(false)} className={`side-link ${location===path?"active":""}`} data-testid={`nav-${key}`}><Icon size={18}/><span>{words[adminLang][key]}</span>{key==="orders"&&<span className="nav-pulse"/>}</Link>)}</nav><div className="side-bottom"><div className="side-help"><div className="help-icon"><Sparkles size={17}/></div><b>{i18n.t("needHand")}</b><span>{i18n.t("teamReady")}</span></div><div className="staff-profile"><div className="staff-avatar">{user?.firstName?.[0]||"S"}</div><div><b>{user?.fullName||i18n.t("staffFallback")}</b><small>{user?.primaryEmailAddress?.emailAddress||i18n.t("staffAccount")}</small></div></div></div></aside><div className="admin-content"><header className="admin-header"><button className="mobile-menu" onClick={()=>setMobile(!mobile)} aria-label={i18n.t("openNavigation")} data-testid="button-mobile-navigation"><MenuIcon size={21}/></button><div className="breadcrumbs">Sepanta <ArrowRight size={12}/> <span>{localeTitle}</span></div><div className="header-actions"><LanguagePicker lang={adminLang} setLang={sendLang}/><span className="header-date"><span className="status-dot"/> {i18n.t("shiftLive")}</span><div className="header-avatar" title={user?.fullName||i18n.t("staffFallback")}>{user?.firstName?.[0]||"S"}</div><LogoutControl/></div></header><main className="admin-main"><div className="page-intro"><div><p className="eyebrow">{i18n.t("hotelOperations").toUpperCase()} / {localeTitle.toUpperCase()}</p><h1>{localeTitle}</h1><p>{localeSub}</p></div><div className="intro-date"><span>SEPANTA HOTEL</span><small>{i18n.t("hospitalityDetail")}</small></div></div>{children}</main></div></div>
+  return <div className="admin-app" dir={dir(adminLang)}><aside className={`admin-sidebar ${mobile?"open":""}`}><div className="side-brand"><Brand/><span className="hotel-live"><span className="status-dot"/> {i18n.t("operationsLive").toUpperCase()}</span></div><div className="side-label">{i18n.t("workspace")}</div><nav className="side-nav">{navItems.map(([path,key,Icon])=><Link href={path} key={path} onClick={()=>setMobile(false)} className={`side-link ${location===path?"active":""}`} data-testid={`nav-${key}`}><Icon size={18}/><span>{words[adminLang][key]}</span>{key==="orders"&&<span className="nav-pulse"/>}</Link>)}</nav><div className="side-bottom"><div className="side-help"><div className="help-icon"><Sparkles size={17}/></div><b>{i18n.t("needHand")}</b><span>{i18n.t("teamReady")}</span></div><div className="staff-profile"><div className="staff-avatar">{user?.firstName?.[0]||"S"}</div><div><b>{user?.fullName||i18n.t("staffFallback")}</b><small>{user?.primaryEmailAddress?.emailAddress||i18n.t("staffAccount")}</small></div></div></div></aside><div className="admin-content"><header className="admin-header"><button className="mobile-menu" onClick={()=>setMobile(!mobile)} aria-label={i18n.t("openNavigation")} data-testid="button-mobile-navigation"><MenuIcon size={21}/></button><div className="breadcrumbs">Sepanta <ArrowRight size={12}/> <span>{localeTitle}</span></div><div className="header-actions"><LanguagePicker lang={adminLang} setLang={sendLang}/><span className="header-date"><span className="status-dot"/> {i18n.t("shiftLive")}</span><div className="header-avatar" title={user?.fullName||i18n.t("staffFallback")}>{user?.firstName?.[0]||"S"}</div><LogoutControl/></div></header><ToastHost/><main className="admin-main"><div className="page-intro"><div><p className="eyebrow">{i18n.t("hotelOperations").toUpperCase()} / {localeTitle.toUpperCase()}</p><h1>{localeTitle}</h1><p>{localeSub}</p></div><div className="intro-date"><span>SEPANTA HOTEL</span><small>{i18n.t("hospitalityDetail")}</small></div></div>{children}</main></div></div>
 }
 function LogoutControl(){const {signOut}=useClerk();const {t}=useAdminI18n();return <button className="logout-button" onClick={()=>signOut({redirectUrl:basePath||"/"})} title={words.en.signOut} data-testid="button-sign-out"><LogOut size={16}/></button>}
 
@@ -369,9 +380,25 @@ function OrdersPage(){
  const update=API.useUpdateAdminOrder(),qc=useQueryClient();
  const change=(id:string,status:string)=>update.mutate({id,data:{status:status as "accepted"}},{onSuccess:()=>{qc.invalidateQueries({queryKey:API.getGetAdminOrdersQueryKey(params)});qc.invalidateQueries({queryKey:API.getGetAdminDashboardQueryKey()})}});
  const statuses=["","new","accepted","preparing","ready","delivered","cancelled"];
- return <AdminShell titleKey="orders"><div className="toolbar"><div className="searchbox"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={t("searchOrder")} data-testid="input-orders-search"/></div><select value={filter} onChange={e=>setFilter(e.target.value)} data-testid="select-orders-status">{statuses.map(s=><option key={s} value={s}>{s?displayStatus(s,lang):t("allStatuses")}</option>)}</select><Button kind="soft" testId="button-refresh-orders" onClick={()=>q.refetch()}><RefreshCw size={15}/>{t("refresh")}</Button></div>{q.isLoading?<SkeletonCards/>:q.isError?<ErrorInline message={errText(q.error)} retry={()=>q.refetch()}/>:<div className="panel table-panel"><div className="table-head"><b>{t("incomingOrders")} <span className="count">{q.data?.length||0}</span></b><span>{t("pricesToman")}</span></div>{q.data?.length?<div className="orders-list">{q.data.map(o=><article className="admin-order" key={o.id} data-testid={`row-order-${o.id}`}><div className="order-room"><div className="order-initial"><Utensils size={17}/></div><div><b>{t("room")} {o.roomLabel}</b><small>#{o.id.slice(-7).toUpperCase()} · {fmtDateTime(o.createdAt)}</small></div></div><div className="order-items">{o.items.map((i,j)=><span key={j}>{i.quantity} × {tr(i.name,adminLangFromStorage())}{i.notes&&<small> · {i.notes}</small>}</span>)}</div><div className="order-total"><b>{money(o.totalCents,adminLangFromStorage())}</b><small>{t("payment")}: {paymentLabel(o.paymentStatus,adminLangFromStorage())}</small></div><AdminStatusTag status={o.status}/><select aria-label={t("updateOrderStatus")} value={o.status} onChange={e=>change(o.id,e.target.value)} data-testid={`select-order-status-${o.id}`}>{(o.status==="new"?["new","accepted","preparing","ready","delivered","cancelled"]:["accepted","preparing","ready","delivered","cancelled"]).map(s=><option key={s} disabled={s==="new"}>{displayStatus(s,lang)}</option>)}</select></article>)}</div>:<Empty message={t("noOrdersMatch")}/>}</div>}</AdminShell>
+ return <AdminShell titleKey="orders"><div className="toolbar"><div className="searchbox"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={t("searchOrder")} data-testid="input-orders-search"/></div><select value={filter} onChange={e=>setFilter(e.target.value)} data-testid="select-orders-status">{statuses.map(s=><option key={s} value={s}>{s?displayStatus(s,lang):t("allStatuses")}</option>)}</select><Button kind="soft" testId="button-refresh-orders" onClick={()=>q.refetch()}><RefreshCw size={15}/>{t("refresh")}</Button></div>{q.isLoading?<SkeletonCards/>:q.isError?<ErrorInline message={errText(q.error)} retry={()=>q.refetch()}/>:<div className="panel table-panel"><div className="table-head"><b>{t("incomingOrders")} <span className="count">{q.data?.length||0}</span></b><span>{t("pricesToman")}</span></div>{q.data?.length?<div className="orders-list">{q.data.map(o=><article className="admin-order" key={o.id} data-testid={`row-order-${o.id}`}><div className="order-room"><div className="order-initial"><Utensils size={17}/></div><div><b>{t("room")} {o.roomLabel}</b><small>#{o.id.slice(-7).toUpperCase()} · {fmtDateTime(o.createdAt)}</small></div></div><div className="order-items">{o.items.map((i,j)=><span key={j}>{i.quantity} × {tr(i.name,adminLangFromStorage())}{i.notes&&<small> · {i.notes}</small>}</span>)}</div><div className="order-total"><b>{money(o.totalCents,adminLangFromStorage())}</b><small>{t("payment")}: {paymentLabel(o.paymentStatus,adminLangFromStorage())}</small></div><AdminStatusTag status={o.status}/><div className="order-actions">
+  {primaryNext(o.status)&&<button className="next-step" onClick={()=>change(o.id,primaryNext(o.status)!)} data-testid={`button-next-order-${o.id}`}>{displayStatus(primaryNext(o.status)!,lang)}<ArrowLeft size={15} className="dir-flip"/></button>}
+  {(nextStatus[o.status]?.length??0)>1&&<select aria-label={t("updateOrderStatus")} value="" onChange={e=>e.target.value&&change(o.id,e.target.value)} data-testid={`select-order-status-${o.id}`}><option value="" disabled>•••</option>{nextStatus[o.status].map(x=><option key={x.to} value={x.to}>{displayStatus(x.to,lang)}</option>)}</select>}
+</div></article>)}</div>:<Empty message={t("noOrdersMatch")}/>}</div>}</AdminShell>
 }
 
+function ToastHost(){
+  const [items,setItems]=useState<ToastMsg[]>([]);
+  useEffect(()=>toastBus.subscribe(t=>{
+    setItems(cur=>[...cur,t].slice(-3));
+    window.setTimeout(()=>setItems(cur=>cur.filter(x=>x.id!==t.id)),6000);
+  }),[]);
+  if(!items.length)return null;
+  return <div className="toast-host" role="status" aria-live="polite">{items.map(t=>
+    <div key={t.id} className={`toast toast-${t.tone}`}>
+      <span>{t.text}</span>
+      <button onClick={()=>setItems(cur=>cur.filter(x=>x.id!==t.id))} aria-label="Dismiss"><X size={15}/></button>
+    </div>)}</div>
+}
 function Modal({title,close,children}:{title:string;close:()=>void;children:React.ReactNode}){const {t}=useAdminI18n();return <div className="modal-shade" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}><section className="modal-card" role="dialog" aria-modal="true"><header><div><p className="eyebrow">SEPANTA MANAGEMENT</p><h2>{title}</h2></div><button onClick={close} className="icon-close" aria-label={t("cancel")}><X size={18}/></button></header>{children}</section></div>}
 
 const requestTypeLabels:Record<string,Record<Lang,string>>={
@@ -384,6 +411,16 @@ const requestTypeLabels:Record<string,Record<Lang,string>>={
   custom:{fa:"درخواست سفارشی",en:"Custom request",ar:"طلب مخصص"},
 };
 function displayRequestType(type:string,lang:Lang){return requestTypeLabels[type]?.[lang]||type.replaceAll("_"," ")}
+// Mirrors the server guard in hotelAdmin.ts — the UI must never offer an illegal move.
+const nextStatus: Record<string, { to: string }[]> = {
+  new: [{ to: "accepted" }, { to: "cancelled" }],
+  accepted: [{ to: "preparing" }, { to: "cancelled" }],
+  preparing: [{ to: "ready" }, { to: "cancelled" }],
+  ready: [{ to: "delivered" }, { to: "cancelled" }],
+  delivered: [],
+  cancelled: [],
+};
+const primaryNext = (status: string) => nextStatus[status]?.[0]?.to ?? null;
 function paymentLabel(status:string,lang:Lang){const labels:Record<string,Record<Lang,string>>={pay_at_hotel_pending:{fa:"پرداخت در محل — در انتظار",en:"Pay at hotel — pending",ar:"الدفع في الفندق — معلّق"},paid:{fa:"پرداخت‌شده",en:"Paid",ar:"مدفوع"},refunded:{fa:"بازگشت داده‌شده",en:"Refunded",ar:"مسترد"}};return labels[status]?.[lang]||status.replaceAll("_"," ")}
 function displayStatus(status:string,lang:Lang){const labels:Record<string,Record<Lang,string>>={new:{fa:"جدید",en:"New",ar:"جديد"},accepted:{fa:"پذیرفته‌شده",en:"Accepted",ar:"مقبول"},preparing:{fa:"در حال آماده‌سازی",en:"Preparing",ar:"قيد التحضير"},ready:{fa:"آماده",en:"Ready",ar:"جاهز"},delivered:{fa:"تحویل‌شده",en:"Delivered",ar:"تم التسليم"},cancelled:{fa:"لغوشده",en:"Cancelled",ar:"ملغي"},assigned:{fa:"ارجاع‌شده",en:"Assigned",ar:"تم الإسناد"},in_progress:{fa:"در حال رسیدگی",en:"In progress",ar:"قيد التنفيذ"},completed:{fa:"تکمیل‌شده",en:"Completed",ar:"مكتمل"}};return labels[status]?.[lang]||status.replaceAll("_"," ")}
 function SkeletonCards(){return <div className="metric-grid">{[1,2,3,4].map(n=><div className="skeleton metric-skeleton" key={n}/>)}</div>}
