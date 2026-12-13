@@ -6,7 +6,7 @@ import { shadcn } from "@clerk/themes";
 import { Route, Switch, Link, Router as WouterRouter, useLocation } from "wouter";
 import * as API from "@workspace/api-client-react";
 import type { MenuProduct, MenuCategory, HotelRoom } from "@workspace/api-client-react";
-import { Activity, ArrowDownLeft, ArrowLeft, ArrowRight, BedDouble, Check, ChefHat, ChevronDown, CircleHelp, Clock3, Coffee, ConciergeBell, DoorOpen, Globe2, Heart, Hotel, ImagePlus, LogOut, Menu as MenuIcon, MessageSquareText, Minus, PackageCheck, Plus, RefreshCw, Search, Send, Settings, ShieldCheck, ShoppingBag, Sparkles, Star, TicketCheck, Utensils, X } from "lucide-react";
+import { Activity, ArrowDownLeft, ArrowLeft, ArrowRight, BedDouble, Check, ChefHat, ChevronDown, CircleHelp, Clock3, Coffee, ConciergeBell, DoorOpen, Globe2, Heart, Home as HomeIcon, Hotel, ImagePlus, LogOut, Menu as MenuIcon, MessageSquareText, Minus, PackageCheck, Plus, RefreshCw, Search, Send, Settings, ShieldCheck, ShoppingBag, Sparkles, Star, TicketCheck, Utensils, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 
 const queryClient = new QueryClient({
@@ -42,6 +42,7 @@ const storageSrc = (value?: string | null) => {
   } catch {}
   return value;
 };
+const localDigits = (v: string, lang: Lang) => lang === "en" ? v : v.replace(/[0-9]/g, d => "۰۱۲۳۴۵۶۷۸۹"[Number(d)]);
 const errText = (e: unknown) => (e as { message?: string })?.message || "Something went wrong. Please try again.";
 
 function Button({ children, onClick, kind="primary", disabled=false, testId, type="button" }: { children: React.ReactNode; onClick?: () => void; kind?: "primary"|"soft"|"quiet"|"danger"; disabled?: boolean; testId: string; type?: "button"|"submit" }) {
@@ -62,7 +63,7 @@ function Guest() {
   const room=API.useGetGuestRoom(params,{query:{enabled:token.length>=40,queryKey:API.getGetGuestRoomQueryKey(params)}});
   const menu=API.useGetMenu();
   const place=API.usePlaceOrder(), service=API.useCreateServiceRequest(), feedback=API.useSubmitFeedback();
-  const [section,setSection]=useState<"menu"|"services"|"feedback"|"track">("menu");
+  const [section,setSection]=useState<"home"|"menu"|"services"|"feedback"|"track">("home");
   const [category,setCategory]=useState("");
   const [cart,setCart]=useState<Record<string,number>>({});
   const [submitted,setSubmitted]=useState<{token:string;id:string}|null>(()=>{try{const v=JSON.parse(sessionStorage.getItem("sepanta-active-order")||"null");return v&&typeof v.token==="string"&&v.token.length>=40&&typeof v.id==="string"?v:null}catch{return null}});
@@ -80,35 +81,30 @@ function Guest() {
   const submitService=()=>{service.mutate({data:{roomToken:token,type:serviceType as "housekeeping",details:details||undefined}},{onSuccess:()=>{setDetails("");setNotice(lang==="fa"?"درخواست شما ثبت شد":"Your request has been sent.")},onError:e=>setNotice(errText(e))})};
   const submitRating=()=>feedback.mutate({data:{roomToken:token,hotelRating:ratings[0],restaurantRating:ratings[1],cleanlinessRating:ratings[2],staffRating:ratings[3],comment:comment||null,anonymous}},{onSuccess:()=>{setNotice(lang==="fa"?"ممنون از همراهی شما":"Thank you for sharing your thoughts.");setComment("")},onError:e=>setNotice(errText(e))});
   const track=API.useGetGuestOrder(submitted?.token||"",{query:{enabled:!!submitted?.token,queryKey:API.getGetGuestOrderQueryKey(submitted?.token||""),refetchInterval:12000}});
-  const keyName=(p:MenuProduct)=>tr(p.name,lang);
+  const keyName=(p:MenuProduct)=>tr(p.name,lang).replace(/^DEMO\s*[·•]\s*/i,"");
   if(token.length<40)return <div className="guest-wrap" dir={dir(lang)}><header className="guest-top"><Brand/><LanguagePicker lang={lang} setLang={setLocale}/></header><main className="guest-error"><div className="error-mark"><DoorOpen size={26}/></div><p className="error-eyebrow">SEPANTA HOTEL</p><h1>{t.welcome}</h1><p>{t.unavailable}</p><small>{lang==="fa"?"برای شروع، کد QR اتاق را اسکن کنید.":lang==="ar"?"امسح رمز QR الموجود في غرفتك للبدء.":"Scan the room QR code to get started."}</small></main></div>;
   if(room.isLoading||menu.isLoading)return <div className="guest-wrap" dir={dir(lang)}><header className="guest-top"><Brand/><LanguagePicker lang={lang} setLang={setLocale}/></header><div className="skeleton-page"><div className="skeleton sk-hero"/><div className="skeleton sk-line"/><div className="skeleton sk-line short"/><div className="skeleton-grid"><div className="skeleton"/><div className="skeleton"/></div></div></div>;
   if(room.isError||menu.isError)return <div className="guest-wrap" dir={dir(lang)}><header className="guest-top"><Brand/><LanguagePicker lang={lang} setLang={setLocale}/></header><div className="guest-error"><p>{errText(room.error||menu.error)}</p><Button testId="button-retry-guest" onClick={()=>{room.refetch();menu.refetch()}}>{t.tryAgain}</Button></div></div>;
   return <div className="guest-wrap" dir={dir(lang)} data-testid="guest-experience">
-    <header className="guest-top"><Brand/><div className="guest-top-right"><span className="room-badge"><BedDouble size={14}/><b>{room.data?.label?.replace(/^DEMO · /,"")}</b></span><LanguagePicker lang={lang} setLang={setLocale}/></div></header>
+    <header className="guest-top"><Brand/><div className="guest-top-right"><span className="room-line" aria-label={lang==="fa"?"اتاق":lang==="ar"?"غرفة":"Room"}><BedDouble size={14}/><i>{lang==="fa"?"اتاق":lang==="ar"?"غرفة":"Room"}</i><b>{localDigits(room.data?.label?.replace(/^DEMO · /,"").replace(/^Room\s*/i,"")||"",lang)}</b></span><LanguagePicker lang={lang} setLang={setLocale}/></div></header>
     <main className="guest-main">
-      <section className="hero2">
-        <div className="hero2-copy">
-          <span className="hero2-chip"><span className="status-dot"/> {lang==="fa"?"در خدمت شما":lang==="ar"?"في خدمتك":"At your service"}</span>
-          <h1>{t.welcome}<span className="accent-dot">.</span></h1>
-          <p>{t.intro}</p>
-        </div>
-        <div className="hero2-art" aria-hidden="true">
-          <svg viewBox="0 0 220 220" fill="none">
-            <circle cx="110" cy="110" r="104" fill="#ecf3ec"/>
-            <circle cx="110" cy="110" r="78" fill="#e2ede3"/>
-            <path d="M75 118a35 35 0 0 1 70 0" stroke="#286356" strokeWidth="2" strokeLinecap="round"/>
-            <circle cx="110" cy="74" r="9" fill="#d7a84e"/>
-            <path d="M58 118h104M70 132h80M84 146h52" stroke="#286356" strokeWidth="2" strokeLinecap="round" opacity=".45"/>
-            <path d="M110 54v-8M79 65l-5-6M141 65l5-6" stroke="#286356" strokeWidth="2" strokeLinecap="round"/>
-          </svg>
-          <span className="hero2-art-caption">{lang==="fa"?"اقامتی آرام، خدماتی نزدیک":lang==="ar"?"إقامة هادئة وخدمة قريبة":"A calm stay, care close by"}</span>
-        </div>
-      </section>
-      <nav className="guest-tabs" aria-label="Guest services">{([["menu",Utensils,t.menu],["services",ConciergeBell,t.services],["feedback",Heart,t.feedback],...(submitted?[["track",PackageCheck,t.trackOrder] as [string,typeof PackageCheck,string]]:[])] as [string,typeof Utensils,string][]).map(([id,Icon,label])=><button key={id} className={section===id?"active":""} onClick={()=>setSection(id as typeof section)} data-testid={`tab-guest-${id}`}><Icon size={17}/><span>{label}</span></button>)}</nav>
+      {section==="home"&&<section className="ph head-in">
+        <span className="ph-rule" aria-hidden="true"/>
+        <p className="ph-welcome">{t.welcome}</p>
+        <p className="ph-sub">{t.intro}</p>
+      </section>}
+      <nav className="guest-tabs" aria-label="Guest services">{([["home",HomeIcon,lang==="fa"?"خانه":lang==="ar"?"الرئيسية":"Home"],["menu",Utensils,t.menu],["services",ConciergeBell,t.services],["feedback",Heart,t.feedback],...(submitted?[["track",PackageCheck,t.trackOrder] as [string,typeof PackageCheck,string]]:[])] as [string,typeof Utensils,string][]).map(([id,Icon,label])=><button key={id} className={section===id?"active":""} onClick={()=>setSection(id as typeof section)} data-testid={`tab-guest-${id}`}><Icon size={17}/><span>{label}</span></button>)}</nav>
       {notice&&<div className={`notice ${notice.includes("error")?"notice-error":""}`} role="status" data-testid="status-guest-notice"><span>{notice}</span><button onClick={()=>setNotice("")} aria-label="Dismiss"><X size={16}/></button></div>}
-      {section==="menu"&&<section className="guest-section"><div className="section-heading"><div><h2>{lang==="fa"?"از آشپزخانه ما":lang==="ar"?"من مطبخنا":"From our kitchen"}</h2><p className="section-sub">{lang==="fa"?"سفارش غذا و نوشیدنی به اتاق":lang==="ar"?"اطلب الطعام والمشروبات إلى غرفتك":"Food & drinks, delivered to your room"} <span className="hours">· 07:00 — 23:00</span></p></div></div>
-        {menu.data?.categories.length===0?<Empty message={t.empty}/>:<div className="category-strip">{cats.map(c=><button className={selectedCategory===c.id?"selected":""} key={c.id} onClick={()=>setCategory(c.id)} data-testid={`category-${c.id}`}>{(lang==="fa"?c.name.fa:lang==="ar"?c.name.ar:c.name.en).replace(/^DEMO\s*[·•]\s*/i,"")}<span>{products.filter(p=>p.categoryId===c.id).length}</span></button>)}</div>}
+      {section==="home"&&<>
+      <section className="home-tiles" aria-label={lang==="fa"?"خدمات":lang==="ar"?"الخدمات":"Services"}>
+        <button className="tile" onClick={()=>setSection("menu")} data-testid="home-food"><span className="tile-art" aria-hidden="true"><Utensils size={26}/></span><b>{t.menu}</b><small>{lang==="fa"?"تا ۲۳:۰۰ سفارش دهید":lang==="ar"?"اطلب حتى الساعة 23:00":"Order until 23:00"}</small></button>
+        <button className="tile" onClick={()=>setSection("services")} data-testid="home-services"><span className="tile-art" aria-hidden="true"><ConciergeBell size={26}/></span><b>{t.services}</b><small>{lang==="fa"?"درخواست‌های اتاق":lang==="ar"?"طلبات الغرفة":"Room requests"}</small></button>
+        <button className="tile" onClick={()=>setSection("feedback")} data-testid="home-feedback"><span className="tile-art" aria-hidden="true"><Heart size={26}/></span><b>{t.feedback}</b><small>{lang==="fa"?"یک دقیقه، تأثیر بسیار":lang==="ar"?"دقيقة واحدة تعني الكثير":"A minute, a real difference"}</small></button>
+      </section>
+      {submitted&&<button className="home-track" onClick={()=>setSection("track")} data-testid="home-track"><PackageCheck size={18}/><span>{t.trackOrder}</span><ArrowLeft size={16} className="dir-flip"/></button>}
+      </>}
+      {section==="menu"&&<section className="guest-section">{/*sticky:cats*/}<div className="section-heading"><div><h2>{lang==="fa"?"از آشپزخانه ما":lang==="ar"?"من مطبخنا":"From our kitchen"}</h2><p className="section-sub">{lang==="fa"?"سفارش غذا و نوشیدنی به اتاق":lang==="ar"?"اطلب الطعام والمشروبات إلى غرفتك":"Food & drinks, delivered to your room"} <span className="hours">· 07:00 — 23:00</span></p></div></div>
+        {menu.data?.categories.length===0?<Empty message={t.empty}/>:<div className="category-rail">{/*sticky rail*/}<div className="category-strip">{cats.map(c=><button className={selectedCategory===c.id?"selected":""} key={c.id} onClick={()=>setCategory(c.id)} data-testid={`category-${c.id}`}>{(lang==="fa"?c.name.fa:lang==="ar"?c.name.ar:c.name.en).replace(/^DEMO\s*[·•]\s*/i,"")}<span>{products.filter(p=>p.categoryId===c.id).length}</span></button>)}</div></div>}
         <div className="dish-grid">{products.filter(p=>p.categoryId===selectedCategory).map((p,i)=><article className={`dish delay-${i%4} ${p.available?"":"is-off"}`} key={p.id} data-testid={`card-product-${p.id}`}>
           <div className="dish-media">{p.imageUrl?<img src={storageSrc(p.imageUrl)} alt={keyName(p)} loading="lazy"/>:<div className={`food-art food-art-${i%4}`}><div className="food-plate"/></div>}{!p.available&&<span className="dish-off">{t.unavailableItem}</span>}</div>
           <div className="dish-body">
@@ -127,6 +123,7 @@ function Guest() {
     </main>
   </div>
 }
+function BackHome({lang,go}:{lang:Lang;go:()=>void}){return <button className="back-home" onClick={go} data-testid="button-guest-home"><ArrowLeft size={15} className="dir-flip"/>{lang==="fa"?"خانه":lang==="ar"?"الرئيسية":"Home"}</button>}
 function Brand(){return <div className="brand"><span className="brand-mark"><Hotel size={19}/></span><span>SEPANTA<small>HOTEL · EST. 1978</small></span></div>}
 function Empty({message}:{message:string}){return <div className="empty-state"><div className="empty-mark"><Coffee size={21}/></div><p>{message}</p></div>}
 function ErrorInline({message,retry}:{message:string;retry:()=>void}){return <div className="error-inline"><span>{message}</span><button onClick={retry} data-testid="button-retry"><RefreshCw size={14}/>Retry</button></div>}
