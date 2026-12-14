@@ -83,78 +83,231 @@ function Guest() {
   const [serviceType,setServiceType]=useState("housekeeping"),[details,setDetails]=useState("");
   const [ratings,setRatings]=useState([5,5,5,5]),[comment,setComment]=useState(""),[anonymous,setAnonymous]=useState(false);
   const [notice,setNotice]=useState("");
+  const [sheetProduct,setSheetProduct]=useState<string|null>(null);
+  const [cartOpen,setCartOpen]=useState(false);
   const cats=menu.data?.categories||[], products=menu.data?.products||[];
   const selectedCategory=category||cats[0]?.id||"";
   const cartProducts=products.filter(p=>cart[p.id]>0);
   const total=cartProducts.reduce((s,p)=>s+p.priceCents*cart[p.id],0);
-  const updateCart=(id:string,n:number)=>setCart(c=>({...c,[id]:Math.max(0,Math.min(25,n))}));
+  const cartCount=cartProducts.reduce((n,p)=>n+cart[p.id],0);
+  const updateCart=(id:string,n:number)=>setCart(c=>{const v=Math.max(0,Math.min(25,n));const next={...c};if(v===0)delete next[id];else next[id]=v;return next});
   const serviceTypes=[["housekeeping","Housekeeping","خانه‌داری","التدبير المنزلي"],["towels","Fresh towels","حوله تمیز","مناشف نظيفة"],["pillows","Extra pillows","بالش اضافه","وسائد إضافية"],["blankets","Extra blanket","پتوی اضافه","بطانية إضافية"],["cleaning","Room cleaning","نظافت اتاق","تنظيف الغرفة"],["maintenance","Maintenance","تعمیرات","الصيانة"],["custom","Something else","سایر موارد","طلب آخر"]];
-  const submitOrder=()=>{if(!token || !cartProducts.length)return;place.mutate({data:{roomToken:token,items:cartProducts.map(p=>({productId:p.id,quantity:cart[p.id],notes:itemNotes[p.id]?.trim()||null}))}},{onSuccess:o=>{const active={token:o.trackingToken,id:o.id};setSubmitted(active);sessionStorage.setItem("sepanta-active-order",JSON.stringify(active));setCart({});setItemNotes({});setSection("track");setNotice("")},onError:e=>setNotice(errText(e))})};
-  const submitService=()=>{service.mutate({data:{roomToken:token,type:serviceType as "housekeeping",details:details||undefined}},{onSuccess:()=>{setDetails("");setNotice(lang==="fa"?"درخواست شما ثبت شد":"Your request has been sent.")},onError:e=>setNotice(errText(e))})};
-  const submitRating=()=>feedback.mutate({data:{roomToken:token,hotelRating:ratings[0],restaurantRating:ratings[1],cleanlinessRating:ratings[2],staffRating:ratings[3],comment:comment||null,anonymous}},{onSuccess:()=>{setNotice(lang==="fa"?"ممنون از همراهی شما":"Thank you for sharing your thoughts.");setComment("")},onError:e=>setNotice(errText(e))});
+  const submitOrder=()=>{if(!token || !cartProducts.length)return;place.mutate({data:{roomToken:token,items:cartProducts.map(p=>({productId:p.id,quantity:cart[p.id],notes:itemNotes[p.id]?.trim()||null}))}},{onSuccess:o=>{const active={token:o.trackingToken,id:o.id};setSubmitted(active);sessionStorage.setItem("sepanta-active-order",JSON.stringify(active));setCart({});setItemNotes({});setCartOpen(false);setSection("track");setNotice("")},onError:e=>setNotice(errText(e))})};
+  const submitService=()=>{service.mutate({data:{roomToken:token,type:serviceType as "housekeeping",details:details||undefined}},{onSuccess:()=>{setDetails("");setNotice(lang==="fa"?"درخواست شما ثبت شد":lang==="ar"?"تم تسجيل طلبك":"Your request has been sent.")},onError:e=>setNotice(errText(e))})};
+  const submitRating=()=>feedback.mutate({data:{roomToken:token,hotelRating:ratings[0],restaurantRating:ratings[1],cleanlinessRating:ratings[2],staffRating:ratings[3],comment:comment||null,anonymous}},{onSuccess:()=>{setNotice(lang==="fa"?"ممنون از همراهی شما":lang==="ar"?"شكراً لمشاركتنا رأيك":"Thank you for sharing your thoughts.");setComment("")},onError:e=>setNotice(errText(e))});
   const track=API.useGetGuestOrder(submitted?.token||"",{query:{enabled:!!submitted?.token,queryKey:API.getGetGuestOrderQueryKey(submitted?.token||""),refetchInterval:12000}});
   const keyName=(p:MenuProduct)=>tr(p.name,lang).replace(/^DEMO\s*[·•]\s*/i,"");
-  if(token.length<40)return <div className="guest-wrap" dir={dir(lang)}><header className="guest-top"><Brand/><LanguagePicker lang={lang} setLang={setLocale}/></header><main className="guest-error"><div className="error-mark"><DoorOpen size={26}/></div><p className="error-eyebrow">SEPANTA HOTEL</p><h1>{t.welcome}</h1><p>{t.unavailable}</p><small>{lang==="fa"?"برای شروع، کد QR اتاق را اسکن کنید.":lang==="ar"?"امسح رمز QR الموجود في غرفتك للبدء.":"Scan the room QR code to get started."}</small></main></div>;
+  const roomNo=localDigits(room.data?.label?.replace(/^DEMO · /,"").replace(/^Room\s*/i,"")||"",lang);
+  const L=(fa:string,ar:string,en:string)=>lang==="fa"?fa:lang==="ar"?ar:en;
+
+  if(token.length<40)return <div className="guest-wrap" dir={dir(lang)}><header className="guest-top"><Brand/><LanguagePicker lang={lang} setLang={setLocale}/></header><main className="guest-error"><div className="error-mark"><DoorOpen size={26}/></div><p className="error-eyebrow">SEPANTA HOTEL</p><h1>{t.welcome}</h1><p>{t.unavailable}</p><small>{L("برای شروع، کد QR اتاق را اسکن کنید.","امسح رمز QR الموجود في غرفتك للبدء.","Scan the room QR code to get started.")}</small></main></div>;
   if(room.isLoading||menu.isLoading)return <div className="guest-wrap" dir={dir(lang)}><header className="guest-top"><Brand/><LanguagePicker lang={lang} setLang={setLocale}/></header><div className="skeleton-page"><div className="skeleton sk-hero"/><div className="skeleton sk-line"/><div className="skeleton sk-line short"/><div className="skeleton-grid"><div className="skeleton"/><div className="skeleton"/></div></div></div>;
   if(room.isError||menu.isError)return <div className="guest-wrap" dir={dir(lang)}><header className="guest-top"><Brand/><LanguagePicker lang={lang} setLang={setLocale}/></header><div className="guest-error"><p>{errText(room.error||menu.error)}</p><Button testId="button-retry-guest" onClick={()=>{room.refetch();menu.refetch()}}>{t.tryAgain}</Button></div></div>;
-  return <div className="guest-wrap" dir={dir(lang)} data-testid="guest-experience">
-    <header className="guest-top"><Brand/><div className="guest-top-right"><span className="room-line" aria-label={lang==="fa"?"اتاق":lang==="ar"?"غرفة":"Room"}><BedDouble size={14}/><i>{lang==="fa"?"اتاق":lang==="ar"?"غرفة":"Room"}</i><b>{localDigits(room.data?.label?.replace(/^DEMO · /,"").replace(/^Room\s*/i,"")||"",lang)}</b></span><LanguagePicker lang={lang} setLang={setLocale}/></div></header>
-    <main className="guest-main">
-      {section==="home"&&<section className="ph head-in">
-        <figure className="hero-photo">
-          <img src={hotelImg("facade")} alt={lang==="fa"?"نمای هتل سپنتا":lang==="ar"?"واجهة فندق سبنتا":"Sepanta Hotel entrance"} fetchPriority="high" width={721} height={1120}/>
-        </figure>
-        <span className="ph-rule" aria-hidden="true"/>
-        <p className="ph-welcome">{t.welcome}</p>
-        <p className="ph-sub">{t.intro}</p>
-      </section>}
-      <nav className="guest-tabs" aria-label="Guest services">{([["home",HomeIcon,lang==="fa"?"خانه":lang==="ar"?"الرئيسية":"Home"],["menu",Utensils,t.menu],["room",BedDouble,lang==="fa"?"اتاق":lang==="ar"?"الغرفة":"Your room"],["services",ConciergeBell,t.services],["feedback",Heart,t.feedback],...(submitted?[["track",PackageCheck,t.trackOrder] as [string,typeof PackageCheck,string]]:[])] as [string,typeof Utensils,string][]).map(([id,Icon,label])=><button key={id} className={section===id?"active":""} onClick={()=>setSection(id as typeof section)} data-testid={`tab-guest-${id}`}><Icon size={17}/><span>{label}</span></button>)}</nav>
-      {notice&&<div className={`notice ${notice.includes("error")?"notice-error":""}`} role="status" data-testid="status-guest-notice"><span>{notice}</span><button onClick={()=>setNotice("")} aria-label="Dismiss"><X size={16}/></button></div>}
-      {section==="room"&&<><section className="ph head-in">
-        <span className="ph-rule" aria-hidden="true"/>
-        <p className="ph-welcome">{t.room}</p>
-        <p className="ph-sub">{lang==="fa"?"اتاق شما در هتل سپنتا":lang==="ar"?"غرفتك في فندق سبنتا":"Your room at Sepanta"}</p>
-      </section>
-      <div className="room-gallery">
-        <figure className="room-hero"><img src={hotelImg("room-bed")} alt={lang==="fa"?"تخت اتاق":lang==="ar"?"سرير الغرفة":"Room bed"} loading="lazy" width={1158} height={549}/></figure>
-        <div className="room-thumbs">
-          <figure><img src={hotelImg("room-vanity")} alt={lang==="fa"?"میز آرایش":lang==="ar"?"طاولة الزينة":"Vanity area"} loading="lazy" width={573} height={630}/></figure>
-          <figure><img src={hotelImg("room-chair")} alt={lang==="fa"?"صندلی اتاق":lang==="ar"?"كرسي الغرفة":"Armchair"} loading="lazy" width={564} height={630}/></figure>
-        </div>
-        <dl className="room-facts">
-          <div><dt>{lang==="fa"?"اتاق":lang==="ar"?"الغرفة":"Room"}</dt><dd>{localDigits(room.data?.label?.replace(/^DEMO · /,"").replace(/^Room\s*/i,"")||"",lang)}</dd></div>
-          <div><dt>{lang==="fa"?"سرویس غذا":lang==="ar"?"خدمة الطعام":"Dining"}</dt><dd className="digits-ltr">07:00 — 23:00</dd></div>
-          <div><dt>{lang==="fa"?"پشتیبانی":lang==="ar"?"الدعم":"Support"}</dt><dd>{lang==="fa"?"۲۴ ساعته":lang==="ar"?"٢٤ ساعة":"24 hours"}</dd></div>
-        </dl>
-      </div></>}
+
+  const sp=sheetProduct?products.find(p=>p.id===sheetProduct):null;
+
+  return <div className="guest-wrap gw" dir={dir(lang)} data-testid="guest-experience">
+    <header className="gw-top">
+      <div className="gw-brand">
+        <b>Sepanta</b>
+        <small>{L("اتاق","غرفة","Room")} {roomNo}</small>
+      </div>
+      <LanguagePicker lang={lang} setLang={setLocale}/>
+    </header>
+
+    <main className="gw-main">
+      {notice&&<div className={`gw-notice ${/error|خطا|تعذر|429|too many/i.test(notice)?"is-error":""}`} role="status" data-testid="status-guest-notice"><span>{notice}</span><button onClick={()=>setNotice("")} aria-label="Dismiss"><X size={15}/></button></div>}
+
+      {/* ── HOME / HUB ─────────────────────────────────────────────── */}
       {section==="home"&&<>
-      <section className="home-tiles" aria-label={lang==="fa"?"خدمات":lang==="ar"?"الخدمات":"Services"}>
-        <button className="tile" onClick={()=>setSection("menu")} data-testid="home-food"><span className="tile-art tile-photo" aria-hidden="true"><img src={hotelImg("dining-hall")} alt="" loading="lazy"/></span><b>{t.menu}</b><small>{lang==="fa"?"تا ۲۳:۰۰ سفارش دهید":lang==="ar"?"اطلب حتى الساعة 23:00":"Order until 23:00"}</small></button>
-        <button className="tile" onClick={()=>setSection("services")} data-testid="home-services"><span className="tile-art tile-photo" aria-hidden="true"><img src={hotelImg("lounge")} alt="" loading="lazy"/></span><b>{t.services}</b><small>{lang==="fa"?"درخواست‌های اتاق":lang==="ar"?"طلبات الغرفة":"Room requests"}</small></button>
-        <button className="tile" onClick={()=>setSection("feedback")} data-testid="home-feedback"><span className="tile-art tile-photo" aria-hidden="true"><img src={hotelImg("entrance-night")} alt="" loading="lazy"/></span><b>{t.feedback}</b><small>{lang==="fa"?"یک دقیقه، تأثیر بسیار":lang==="ar"?"دقيقة واحدة تعني الكثير":"A minute, a real difference"}</small></button>
-      </section>
-      {submitted&&<button className="home-track" onClick={()=>setSection("track")} data-testid="home-track"><PackageCheck size={18}/><span>{t.trackOrder}</span><ArrowLeft size={16} className="dir-flip"/></button>}
-      </>}
-      {section==="menu"&&<section className="guest-section">{/*sticky:cats*/}<div className="section-heading"><div><h2>{lang==="fa"?"از آشپزخانه ما":lang==="ar"?"من مطبخنا":"From our kitchen"}</h2><p className="section-sub">{lang==="fa"?"سفارش غذا و نوشیدنی به اتاق":lang==="ar"?"اطلب الطعام والمشروبات إلى غرفتك":"Food & drinks, delivered to your room"} <span className="hours">· 07:00 — 23:00</span></p></div></div>
-        {menu.data?.categories.length===0?<Empty message={t.empty}/>:<div className="category-rail">{/*sticky rail*/}<div className="category-strip">{cats.map(c=><button className={selectedCategory===c.id?"selected":""} key={c.id} onClick={()=>setCategory(c.id)} data-testid={`category-${c.id}`}>{(lang==="fa"?c.name.fa:lang==="ar"?c.name.ar:c.name.en).replace(/^DEMO\s*[·•]\s*/i,"")}<span>{products.filter(p=>p.categoryId===c.id).length}</span></button>)}</div></div>}
-        <div className="dish-grid">{products.filter(p=>p.categoryId===selectedCategory).map((p,i)=><article className={`dish delay-${i%4} ${p.available?"":"is-off"}`} key={p.id} data-testid={`card-product-${p.id}`}>
-          <div className="dish-media">{p.imageUrl?<img src={storageSrc(p.imageUrl)} alt={keyName(p)} loading="lazy"/>:<div className={`food-art food-art-${i%4}`}><div className="food-plate"/></div>}{!p.available&&<span className="dish-off">{t.unavailableItem}</span>}</div>
-          <div className="dish-body">
-            <div className="dish-title"><h3>{keyName(p)}</h3><span className="dish-price">{money(p.priceCents,lang)}</span></div>
-            <p className="dish-desc">{tr(p.description,lang)}</p>
-            <div className="dish-actions">{cart[p.id]?<div className="dish-controls"><div className="qty"><button onClick={()=>updateCart(p.id,cart[p.id]-1)} aria-label="Decrease" data-testid={`button-decrease-${p.id}`}><Minus size={15}/></button><b>{cart[p.id]}</b><button onClick={()=>updateCart(p.id,cart[p.id]+1)} aria-label="Increase" data-testid={`button-increase-${p.id}`}><Plus size={15}/></button></div><input className="dish-note" value={itemNotes[p.id]||""} onChange={e=>setItemNotes(n=>({...n,[p.id]:e.target.value.slice(0,500)}))} placeholder={lang==="fa"?"یادداشت (اختیاری)":lang==="ar"?"ملاحظة (اختياري)":"Note (optional)"} maxLength={500} data-testid={`input-item-note-${p.id}`}/></div>:<button className="dish-add" disabled={!p.available} onClick={()=>updateCart(p.id,1)} data-testid={`button-add-${p.id}`}><Plus size={16}/>{t.add}</button>}</div>
+        <section className="hub-card">
+          <figure className="hub-photo">
+            <img src={hotelImg("facade")} alt={L("نمای هتل سپنتا","واجهة فندق سبنتا","Sepanta Hotel entrance")} fetchPriority="high" width={721} height={1120}/>
+          </figure>
+          <div className="hub-body">
+            <h1 className="hub-title">{L("سپنتا","سبنتا","Sepanta")}</h1>
+            <p className="hub-sub">{L("عصر بخیر، خوش آمدید","أهلاً بك","Good evening, welcome home")}</p>
           </div>
-        </article>)}</div>
+          <div className="hub-actions">
+            <button className="hub-restaurant" onClick={()=>setSection("menu")} data-testid="home-food">
+              <span className="hub-restaurant-copy">
+                <Utensils size={18}/>
+                <b>{L("رستوران","المطعم","Restaurant")}</b>
+                <small>{L("تا ساعت ۲۳:۳۰ · تحویل در اتاق","حتى ٢٣:٣٠ · توصيل للغرفة","Open until 23:30 · Delivered to room")}</small>
+              </span>
+              <ArrowLeft size={18} className="dir-flip"/>
+            </button>
+            <div className="hub-grid">
+              <button onClick={()=>setSection("room")} data-testid="home-room"><BedDouble size={20}/><b>{L("اتاق","الغرفة","Your room")}</b></button>
+              <button onClick={()=>setSection("services")} data-testid="home-services"><ConciergeBell size={20}/><b>{L("خدمات اتاق","خدمات الغرفة","Room service")}</b></button>
+              <button onClick={()=>setSection("feedback")} data-testid="home-feedback"><Star size={20}/><b>{L("نظر شما","تقييمك","Feedback")}</b></button>
+              <button onClick={()=>setSection("track")} data-testid="home-track" disabled={!submitted} className={submitted?"":"is-disabled"}><PackageCheck size={20}/><b>{L("پیگیری","التتبع","Tracking")}</b></button>
+            </div>
+            {submitted&&<button className="hub-inline" onClick={()=>setSection("track")} data-testid="home-track-inline"><PackageCheck size={17}/><span>{L("پیگیری سفارش","تتبع الطلب","Track your order")}</span><ArrowLeft size={15} className="dir-flip"/></button>}
+          </div>
+        </section>
+      </>}
+
+      {/* ── MENU ───────────────────────────────────────────────────── */}
+      {section==="menu"&&<section className="eat">
+        <div className="eat-head">
+          <button className="eat-back" onClick={()=>setSection("home")} aria-label={L("بازگشت","رجوع","Back")}><ArrowLeft size={18} className="dir-flip"/></button>
+          <h1 className="sp-display">{L("رستوران","المطعم","Restaurant")}</h1>
+          {cartCount>0&&<button className="eat-cartbtn" onClick={()=>setCartOpen(true)} data-testid="button-open-cart" aria-label={t.basket}><ShoppingBag size={19}/><span>{localDigits(String(cartCount),lang)}</span></button>}
+        </div>
+        <div className="cat-rail">
+          {cats.map(c=><button className={selectedCategory===c.id?"active":""} key={c.id} onClick={()=>setCategory(c.id)} data-testid={`category-${c.id}`}>{(lang==="fa"?c.name.fa:lang==="ar"?c.name.ar:c.name.en).replace(/^DEMO\s*[·•]\s*/i,"")}</button>)}
+        </div>
+        {menu.data?.categories.length===0?<Empty message={t.empty}/>:
+        <div className="eat-list">
+          {products.filter(p=>p.categoryId===selectedCategory).map((p)=><button className={`eat-card ${p.available?"":"is-off"}`} key={p.id} onClick={()=>p.available&&setSheetProduct(p.id)} data-testid={`card-product-${p.id}`}>
+            <span className="eat-thumb">{p.imageUrl?<img src={storageSrc(p.imageUrl)} alt={keyName(p)} loading="lazy"/>:<span className={`food-art food-art-${p.id.length%4}`}><span className="food-plate"/></span>}</span>
+            <span className="eat-info">
+              <b>{keyName(p)}</b>
+              <small>{tr(p.description,lang)}</small>
+              <span className="eat-price">{money(p.priceCents,lang)}</span>
+            </span>
+            {p.available
+              ? cart[p.id]
+                ? <span className="eat-stepper" onClick={e=>e.stopPropagation()}><button onClick={()=>updateCart(p.id,cart[p.id]-1)} aria-label="Decrease" data-testid={`button-decrease-${p.id}`}><Minus size={15}/></button><b>{localDigits(String(cart[p.id]),lang)}</b><button onClick={()=>updateCart(p.id,cart[p.id]+1)} aria-label="Increase" data-testid={`button-increase-${p.id}`}><Plus size={15}/></button></span>
+                : <span className="eat-add" aria-hidden="true"><Plus size={17}/></span>
+              : <span className="eat-soldout">{L("ناموجود","غير متوفر","Sold out")}</span>}
+          </button>)}
+        </div>}
         {!products.some(p=>p.categoryId===selectedCategory)&&<Empty message={t.empty}/>}
-        {cartProducts.length>0&&<div className="order-dock"><div className="order-dock-info"><span className="order-dock-count">{cartProducts.reduce((n,p)=>n+cart[p.id],0)}</span><div><small>{t.basket}</small><b>{money(total,lang)}</b></div></div><Button testId="button-submit-order" disabled={place.isPending} onClick={submitOrder}>{place.isPending?t.loading:t.order}<ArrowLeft size={17}/></Button></div>}
       </section>}
-      {section==="services"&&<section className="guest-section"><div className="section-heading"><div><h2>{lang==="fa"?"در خدمت شما هستیم":lang==="ar"?"نحن في خدمتك":"Here when you need us"}</h2><p className="section-sub">{lang==="fa"?"درخواست خود را انتخاب کنید؛ تیم ما در اسرع وقت می‌رسد":lang==="ar"?"اختر طلبك وسيصل فريقنا في أقرب وقت ممكن":"Choose a request — our team will be there shortly"}</p></div></div><div className="service-panel"><p className="panel-intro">{t.requestType}</p><div className="service-options">{serviceTypes.map(([value,en,fa,ar])=><button className={serviceType===value?"picked":""} key={value} onClick={()=>setServiceType(value)} data-testid={`service-${value}`}><span className="service-check">{serviceType===value&&<Check size={13}/>}</span>{lang==="fa"?fa:lang==="ar"?ar:en}</button>)}</div><label className="field"><span>{t.details}</span><textarea rows={3} value={details} onChange={e=>setDetails(e.target.value)} placeholder={lang==="fa"?"در صورت نیاز توضیح دهید…":"Share any details that may help…"} data-testid="input-service-details"/></label><Button testId="button-send-service" disabled={service.isPending} onClick={submitService}>{service.isPending?t.loading:t.send}<Send size={16}/></Button></div></section>}
-      {section==="feedback"&&<section className="guest-section"><div className="section-heading"><div><h2>{lang==="fa"?"به بهترشدن ما کمک کنید":lang==="ar"?"ساعدنا لنصبح أفضل":"Help us get better"}</h2><p className="section-sub">{lang==="fa"?"نظر شما راهنمای تیم ماست":lang==="ar"?"رأيك دليل فريقنا":"Your feedback guides our team"}</p></div></div><div className="feedback-panel"><h3>{t.rating}</h3>{[lang==="fa"?"هتل":lang==="ar"?"الفندق":"Hotel",lang==="fa"?"رستوران":lang==="ar"?"المطعم":"Restaurant",lang==="fa"?"نظافت":lang==="ar"?"النظافة":"Cleanliness",lang==="fa"?"کارکنان":lang==="ar"?"الموظفون":"Staff"].map((label,i)=><div className="rating-row" key={label}><span>{label}</span><div className="stars">{[1,2,3,4,5].map(n=><button key={n} onClick={()=>setRatings(r=>r.map((x,j)=>j===i?n:x))} aria-label={`${label}: ${n}`} data-testid={`rating-${i}-${n}`}><Star size={22} fill={n<=ratings[i]?"currentColor":"none"}/></button>)}</div></div>)}<label className="field"><span>{t.details}</span><textarea rows={4} value={comment} onChange={e=>setComment(e.target.value)} data-testid="input-feedback-comment"/></label><label className="check-field"><input type="checkbox" checked={anonymous} onChange={e=>setAnonymous(e.target.checked)} data-testid="input-feedback-anonymous"/>{t.anonymous}</label><Button testId="button-submit-feedback" disabled={feedback.isPending} onClick={submitRating}>{feedback.isPending?t.loading:t.sendRating}<ArrowLeft size={17}/></Button></div></section>}
-      {section==="track"&&submitted&&<section className="guest-section"><div className="section-heading"><div><h2>{t.trackOrder}</h2><p className="section-sub">{lang==="fa"?"وضعیت سفارش شما به‌صورت زنده":lang==="ar"?"حالة طلبك مباشرة":"Your order status, live"}</p></div></div>{track.isLoading?<div className="skeleton sk-line"/>:track.isError?<ErrorInline message={errText(track.error)} retry={()=>track.refetch()}/>:<div className="tracking-card"><div className="tracking-id"><span>{t.orderHistory}</span><strong>#{submitted.id.slice(-6).toUpperCase()}</strong></div>{track.data?.status==="cancelled"&&<p className="error-message" role="alert">{displayStatus("cancelled",lang)}</p>}<div className="tracking-status">{(["new","accepted","preparing","ready","delivered"] as const).map((s,i)=>{const names:Record<string,string>={new:lang==="fa"?"ثبت شد":lang==="ar"?"تم الاستلام":"Received",accepted:lang==="fa"?"تأیید شد":lang==="ar"?"مؤكد":"Confirmed",preparing:lang==="fa"?"در حال آماده‌سازی":lang==="ar"?"قيد التحضير":"Preparing",ready:lang==="fa"?"آماده تحویل":lang==="ar"?"جاهز":"Ready",delivered:lang==="fa"?"تحویل شد":lang==="ar"?"تم التسليم":"Delivered"};const states=["new","accepted","preparing","ready","delivered"];const current=states.indexOf(track.data?.status||"new");return <div className={`track-step ${i<=current?"done":""}`} key={s}><span>{i<current?<Check size={14}/>:i+1}</span><small>{names[s]}</small></div>})}</div><div className="tracking-total"><span>{t.total}</span><b>{money(track.data?.totalCents||0,lang)}</b></div></div>}</section>}
-      <footer className="guest-footer"><Brand/><span>Hospitality, quietly considered.</span><span>© Sepanta Hotel</span></footer>
+
+      {/* ── SERVICES ───────────────────────────────────────────────── */}
+      {section==="services"&&<section className="svc">
+        <div className="eat-head">
+          <button className="eat-back" onClick={()=>setSection("home")} aria-label={L("بازگشت","رجوع","Back")}><ArrowLeft size={18} className="dir-flip"/></button>
+          <h1 className="sp-display">{L("خدمات اتاق","خدمات الغرفة","Room service")}</h1>
+        </div>
+        <p className="svc-lead">{L("انتخاب کنید؛ تیم ما در اسرع وقت می‌رسد.","اختر ما تحتاجه وسيصل فريقنا قريباً.","Select what you need. We'll bring it to your room.")}</p>
+        <div className="svc-grid">
+          {serviceTypes.map(([value,en,fa,ar])=><button key={value} className={serviceType===value?"is-picked":""} onClick={()=>setServiceType(value)} data-testid={`service-${value}`}>
+            <span className="svc-icon">{value==="housekeeping"?<Sparkles size={20}/>:value==="towels"?<PackageCheck size={20}/>:value==="pillows"?<BedDouble size={20}/>:value==="blankets"?<Heart size={20}/>:value==="cleaning"?<Sparkles size={20}/>:value==="maintenance"?<Settings size={20}/>:<ConciergeBell size={20}/>}</span>
+            <b>{lang==="fa"?fa:lang==="ar"?ar:en}</b>
+            {serviceType===value&&<i><Check size={12}/></i>}
+          </button>)}
+        </div>
+        <label className="svc-note"><span>{L("یادداشت برای تیم (اختیاری)","ملاحظة للفريق (اختياري)","Note for staff (optional)")}</span><textarea rows={3} value={details} onChange={e=>setDetails(e.target.value)} placeholder={L("در صورت نیاز توضیح دهید…","أضف تفاصيل إن لزم…","Anything that helps…")} data-testid="input-service-details"/></label>
+        <Button testId="button-send-service" disabled={service.isPending} onClick={submitService}>{service.isPending?t.loading:L("ثبت درخواست","إرسال الطلب","Send request")}<Send size={16}/></Button>
+        {notice&&<p className="svc-status" role="status">{notice}</p>}
+      </section>}
+
+      {/* ── FEEDBACK ───────────────────────────────────────────────── */}
+      {section==="feedback"&&<section className="fb">
+        <div className="eat-head">
+          <button className="eat-back" onClick={()=>setSection("home")} aria-label={L("بازگشت","رجوع","Back")}><ArrowLeft size={18} className="dir-flip"/></button>
+          <h1 className="sp-display">{L("اقامتتان چطور بود؟","كيف كانت إقامتك؟","How was your stay?")}</h1>
+        </div>
+        <div className="fb-card">
+          {[L("غذا","الطعام","Food"),L("نظافت","النظافة","Cleanliness"),L("کارکنان","الموظفون","Staff"),L("سرعت","السرعة","Speed")].map((label,i)=>
+            <div className="fb-row" key={label}>
+              <span>{label}</span>
+              <div className="fb-stars">{[1,2,3,4,5].map(n=><button key={n} onClick={()=>setRatings(r=>r.map((x,j)=>j===i?n:x))} aria-label={`${label}: ${n}`} data-testid={`rating-${i}-${n}`}><Star size={21} fill={n<=ratings[i]?"currentColor":"none"}/></button>)}</div>
+            </div>)}
+        </div>
+        <label className="svc-note"><span>{L("چیزی برای گفتن دارید؟","هل من ملاحظات؟","Tell us a little more")}</span><textarea rows={4} value={comment} onChange={e=>setComment(e.target.value)} data-testid="input-feedback-comment"/></label>
+        <label className="fb-anon"><input type="checkbox" checked={anonymous} onChange={e=>setAnonymous(e.target.checked)} data-testid="input-feedback-anonymous"/><span>{L("ارسال ناشناس","إرسال مجهول","Send anonymously")}</span></label>
+        <Button testId="button-submit-feedback" disabled={feedback.isPending} onClick={submitRating}>{feedback.isPending?t.loading:L("ارسال بازخورد","إرسال التقييم","Send feedback")}<ArrowLeft size={16} className="dir-flip"/></Button>
+      </section>}
+
+      {/* ── TRACK ──────────────────────────────────────────────────── */}
+      {section==="track"&&<section className="trk">
+        {track.isLoading?<div className="skeleton sk-line"/>:track.isError?<ErrorInline message={errText(track.error)} retry={()=>track.refetch()}/>:<>
+          <p className="trk-eyebrow">{L("پیگیری سفارش · اتاق","تتبع الطلب · غرفة","Order status · Room")} {roomNo}</p>
+          <h1 className="trk-title sp-display">{track.data?.status==="cancelled"?L("این سفارش لغو شد.","تم إلغاء هذا الطلب.","This order was cancelled.")
+            :track.data?.status==="delivered"?L("نوش جان!","بالهناء والشفاء!","Delivered. Enjoy!")
+            :track.data?.status==="ready"?L("سفارش شما آماده است.","طلبك جاهز.","Your order is ready.")
+            :track.data?.status==="preparing"?L("شام شما در حال آماده‌سازی است.","يجري تحضير طلبك.","Your dinner is being prepared.")
+            :L("سفارش شما ثبت شد.","تم استلام طلبك.","We have your order.")}</h1>
+          {submitted&&<p className="trk-id">#{submitted.id.slice(-6).toUpperCase()}</p>}
+          <ol className="trk-steps">
+            {(["new","accepted","preparing","ready","delivered"] as const).map((s2,i)=>{
+              const order=["new","accepted","preparing","ready","delivered"];
+              const current=track.data?.status==="cancelled"?-1:order.indexOf(track.data?.status||"new");
+              const state=i<current?"done":i===current?"now":"next";
+              const names={new:L("ثبت شد","تم الاستلام","Received"),accepted:L("تأیید شد","مؤكد","Accepted"),preparing:L("در حال آماده‌سازی","قيد التحضير","Preparing"),ready:L("آماده","جاهز","Ready"),delivered:L("تحویل شد","تم التسليم","Delivered")};
+              return <li className={`trk-step is-${state}`} key={s2}><span className="trk-dot">{i<current?<Check size={12}/>:null}</span><div><b>{names[s2]}</b>{state==="now"&&<small>{L("در جریان","جارٍ","In progress")}</small>}</div></li>;
+            })}
+          </ol>
+          {track.data?.status==="cancelled"&&<p className="trk-cancel">{L("برای اطلاعات بیشتر با پذیرش تماس بگیرید.","اتصل بالاستقبال لمزيد من المعلومات.","Contact reception for details.")}</p>}
+          <div className="trk-total"><span>{t.total}</span><b>{money(track.data?.totalCents||0,lang)}</b></div>
+          <button className="trk-back" onClick={()=>setSection("menu")}>{L("سفارش دیگر","اطلب مرة أخرى","Order something else")}</button>
+        </>}
+      </section>}
+
+      {/* ── ROOM ───────────────────────────────────────────────────── */}
+      {section==="room"&&<section className="rm">
+        <div className="eat-head">
+          <button className="eat-back" onClick={()=>setSection("home")} aria-label={L("بازگشت","رجوع","Back")}><ArrowLeft size={18} className="dir-flip"/></button>
+          <h1 className="sp-display">{L("اتاق شما","غرفتك","Your room")}</h1>
+        </div>
+        <div className="rm-gallery">
+          <figure className="rm-hero"><img src={hotelImg("room-bed")} alt={L("تخت اتاق","سرير الغرفة","Room bed")} loading="lazy" width={1158} height={549}/></figure>
+          <div className="rm-pair">
+            <figure><img src={hotelImg("room-vanity")} alt={L("میز آرایش","طاولة الزينة","Vanity")} loading="lazy" width={573} height={630}/></figure>
+            <figure><img src={hotelImg("room-chair")} alt={L("صندلی اتاق","كرسي الغرفة","Armchair")} loading="lazy" width={564} height={630}/></figure>
+          </div>
+        </div>
+        <dl className="rm-facts">
+          <div><dt>{L("اتاق","الغرفة","Room")}</dt><dd>{roomNo}</dd></div>
+          <div><dt>{L("سرویس غذا","خدمة الطعام","Dining")}</dt><dd className="num">07:00 — 23:30</dd></div>
+          <div><dt>{L("پذیرش","الاستقبال","Reception")}</dt><dd>{L("۲۴ ساعته","٢٤ ساعة","24 / 7")}</dd></div>
+        </dl>
+      </section>}
+
+      <footer className="gw-foot"><span>Sepanta</span><small>{L("میزبان شما","مضيفكم","Your host")}</small></footer>
     </main>
-  </div>
+
+    {/* ── product sheet ───────────────────────────────────────────── */}
+    {sp&&<div className="sheet-scrim" onClick={()=>setSheetProduct(null)}>
+      <div className="sheet" role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}>
+        <button className="sheet-close" onClick={()=>setSheetProduct(null)} aria-label="Close"><X size={18}/></button>
+        <div className="sheet-photo">{sp.imageUrl?<img src={storageSrc(sp.imageUrl)} alt={keyName(sp)}/>:<div className={`food-art food-art-2`}><div className="food-plate"/></div>}</div>
+        <div className="sheet-body">
+          <div className="sheet-tags"><span className="sheet-tag">{selectedCatName(cats,sp.categoryId,lang)}</span></div>
+          <h2 className="sp-display">{keyName(sp)}</h2>
+          <p>{tr(sp.description,lang)}</p>
+          <label className="sheet-note"><span>{L("توضیحات سفارش","ملاحظات الطلب","Special instructions")}</span><input value={itemNotes[sp.id]||""} onChange={e=>setItemNotes(n=>({...n,[sp.id]:e.target.value.slice(0,500)}))} placeholder={L("مثلاً بدون پیاز","مثلاً بدون بصل","No onions, please")} data-testid={`input-item-note-${sp.id}`} maxLength={500}/></label>
+          <div className="sheet-foot">
+            <div className="sheet-qty"><button onClick={()=>updateCart(sp.id,(cart[sp.id]||0)-1)} aria-label="Decrease"><Minus size={16}/></button><b>{localDigits(String(cart[sp.id]||0),lang)}</b><button onClick={()=>updateCart(sp.id,(cart[sp.id]||0)+1)} aria-label="Increase"><Plus size={16}/></button></div>
+            <button className="sheet-add" onClick={()=>{updateCart(sp.id,(cart[sp.id]||0)+1);setSheetProduct(null)}} data-testid={`button-add-${sp.id}`}>{t.add} · {money(sp.priceCents,lang)}</button>
+          </div>
+        </div>
+      </div>
+    </div>}
+
+    {/* ── cart sheet + dock ──────────────────────────────────────── */}
+    {cartCount>0&&!cartOpen&&<button className="cart-dock" onClick={()=>setCartOpen(true)} data-testid="button-open-cart-dock">
+      <span>{L("مشاهده سفارش","عرض الطلب","View order")} · {localDigits(String(cartCount),lang)}</span>
+      <b>{money(total,lang)}</b>
+    </button>}
+    {cartOpen&&<div className="sheet-scrim" onClick={()=>setCartOpen(false)}>
+      <div className="sheet cart-sheet" role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}>
+        <div className="cart-head"><h2 className="sp-display">{L("سفارش شما","طلبك","Your order")}</h2><small>{L("اتاق","غرفة","Room")} {roomNo}</small></div>
+        <ul className="cart-lines">
+          {cartProducts.map(p=><li key={p.id}>
+            <span className="cart-line-name"><b>{localDigits(String(cart[p.id]),lang)} ×</b> {keyName(p)}</span>
+            <span className="cart-line-price">{money(p.priceCents*cart[p.id],lang)}</span>
+            <span className="cart-line-stepper"><button onClick={()=>updateCart(p.id,cart[p.id]-1)} aria-label="Decrease"><Minus size={14}/></button><button onClick={()=>updateCart(p.id,cart[p.id]+1)} aria-label="Increase"><Plus size={14}/></button></span>
+          </li>)}
+        </ul>
+        <div className="cart-total"><span>{t.total}</span><b>{money(total,lang)}</b></div>
+        <p className="cart-hint">{L("مبلغ به حساب اتاق شما اضافه می‌شود.","يُضاف المبلغ إلى حساب غرفتك.","Charged to your room. You can track it live.")}</p>
+        <Button testId="button-submit-order" disabled={place.isPending} onClick={submitOrder}>{place.isPending?t.loading:L("ثبت سفارش","تأكيد الطلب","Place order")}</Button>
+      </div>
+    </div>}
+  </div>;
 }
+
+function selectedCatName(cats:{id:string;name:{fa:string;en:string;ar:string}}[], id:string, lang:Lang){
+  const c=cats.find(x=>x.id===id);
+  return c?tr(c.name,lang).replace(/^DEMO\s*[·•]\s*/i,""):"";
+}
+
 function BackHome({lang,go}:{lang:Lang;go:()=>void}){return <button className="back-home" onClick={go} data-testid="button-guest-home"><ArrowLeft size={15} className="dir-flip"/>{lang==="fa"?"خانه":lang==="ar"?"الرئيسية":"Home"}</button>}
 function Brand(){return <div className="brand"><span className="brand-mark"><Hotel size={19}/></span><span>SEPANTA</span></div>}
 function Empty({message}:{message:string}){return <div className="empty-state"><div className="empty-mark"><Coffee size={21}/></div><p>{message}</p></div>}
@@ -380,7 +533,7 @@ function AdminShell({children,titleKey}:{children:React.ReactNode;titleKey:"dash
   const subMap:{[k in "dashboard"|"orders"|"menuAdmin"|"rooms"|"requests"|"feedbackAdmin"]:AdminWordKey}={dashboard:"overviewSub",orders:"ordersSub",menuAdmin:"menuSub",rooms:"roomsSub",requests:"requestsSub",feedbackAdmin:"feedbackSub"};
   const localeTitle=i18n.t(titleMap[titleKey]);
   const localeSub=i18n.t(subMap[titleKey]);
-  return <div className="admin-app" dir={dir(adminLang)}><aside className={`admin-sidebar ${mobile?"open":""}`}><div className="side-brand"><Brand/><span className="hotel-live"><span className="status-dot"/> {i18n.t("operationsLive").toUpperCase()}</span></div><div className="side-label">{i18n.t("workspace")}</div><nav className="side-nav">{navItems.map(([path,key,Icon])=><Link href={path} key={path} onClick={()=>setMobile(false)} className={`side-link ${location===path?"active":""}`} data-testid={`nav-${key}`}><Icon size={18}/><span>{words[adminLang][key]}</span>{key==="orders"&&<span className="nav-pulse"/>}</Link>)}</nav><div className="side-bottom"><div className="side-help"><div className="help-icon"><Sparkles size={17}/></div><b>{i18n.t("needHand")}</b><span>{i18n.t("teamReady")}</span></div><div className="staff-profile"><div className="staff-avatar">{user?.firstName?.[0]||"S"}</div><div><b>{user?.fullName||i18n.t("staffFallback")}</b><small>{user?.primaryEmailAddress?.emailAddress||i18n.t("staffAccount")}</small></div></div></div></aside><div className="admin-content"><header className="admin-header"><button className="mobile-menu" onClick={()=>setMobile(!mobile)} aria-label={i18n.t("openNavigation")} data-testid="button-mobile-navigation"><MenuIcon size={21}/></button><div className="breadcrumbs">Sepanta <ArrowRight size={12}/> <span>{localeTitle}</span></div><div className="header-actions"><LanguagePicker lang={adminLang} setLang={sendLang}/><span className="header-date"><span className="status-dot"/> {i18n.t("shiftLive")}</span><div className="header-avatar" title={user?.fullName||i18n.t("staffFallback")}>{user?.firstName?.[0]||"S"}</div><LogoutControl/></div></header><ToastHost/><main className="admin-main"><div className="page-intro"><div><p className="eyebrow">{i18n.t("hotelOperations").toUpperCase()} / {localeTitle.toUpperCase()}</p><h1>{localeTitle}</h1><p>{localeSub}</p></div><div className="intro-date"><span>SEPANTA HOTEL</span><small>{i18n.t("hospitalityDetail")}</small></div></div>{children}</main></div></div>
+  return <div className="admin-app" dir={dir(adminLang)}><aside className={`admin-sidebar ${mobile?"open":""}`}><div className="side-brand"><div className="brand"><span className="brand-mark"><Hotel size={19}/></span><span>Sepanta</span></div><span className="console-tag">HOTEL CONSOLE</span><span className="hotel-live"><span className="status-dot"/> {i18n.t("operationsLive").toUpperCase()}</span></div><div className="side-label">{i18n.t("workspace")}</div><nav className="side-nav">{navItems.map(([path,key,Icon])=><Link href={path} key={path} onClick={()=>setMobile(false)} className={`side-link ${location===path?"active":""}`} data-testid={`nav-${key}`}><Icon size={18}/><span>{words[adminLang][key]}</span>{key==="orders"&&<span className="nav-pulse"/>}</Link>)}</nav><div className="side-bottom"><div className="side-help"><div className="help-icon"><Sparkles size={17}/></div><b>{i18n.t("needHand")}</b><span>{i18n.t("teamReady")}</span></div><div className="staff-profile"><div className="staff-avatar">{user?.firstName?.[0]||"S"}</div><div><b>{user?.fullName||i18n.t("staffFallback")}</b><small>{user?.primaryEmailAddress?.emailAddress||i18n.t("staffAccount")}</small></div></div></div></aside><div className="admin-content"><header className="admin-header"><button className="mobile-menu" onClick={()=>setMobile(!mobile)} aria-label={i18n.t("openNavigation")} data-testid="button-mobile-navigation"><MenuIcon size={21}/></button><div className="breadcrumbs">Sepanta <ArrowRight size={12}/> <span>{localeTitle}</span></div><div className="header-actions"><LanguagePicker lang={adminLang} setLang={sendLang}/><span className="header-date"><span className="status-dot"/> {i18n.t("shiftLive")}</span><div className="header-avatar" title={user?.fullName||i18n.t("staffFallback")}>{user?.firstName?.[0]||"S"}</div><LogoutControl/></div></header><ToastHost/><main className="admin-main"><div className="page-intro"><div><p className="eyebrow">{i18n.t("hotelOperations").toUpperCase()} / {localeTitle.toUpperCase()}</p><h1>{localeTitle}</h1><p>{localeSub}</p></div><div className="intro-date"><span>SEPANTA HOTEL</span><small>{i18n.t("hospitalityDetail")}</small></div></div>{children}</main></div></div>
 }
 function LogoutControl(){const {signOut}=useClerk();const {t}=useAdminI18n();return <button className="logout-button" onClick={()=>signOut({redirectUrl:basePath||"/"})} title={words.en.signOut} data-testid="button-sign-out"><LogOut size={16}/></button>}
 
@@ -482,7 +635,7 @@ function RoomsPage(){
  const regenerate=(r:HotelRoom)=>{if(!confirm(`${t("newQr")} — ${r.label}\n\n${t("qrRevokeHint")}`))return;qr.mutate({id:r.id},{onSuccess:v=>{reload();setRecentQr({url:v.qrUrl,label:v.room.label})}})};
  const downloadQr=()=>{const svg=document.getElementById("room-qr-svg");if(!svg||!recentQr)return;const blob=new Blob([svg.outerHTML],{type:"image/svg+xml;charset=utf-8"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=`sepanta-room-${recentQr.label.replace(/[^a-z0-9-]/gi,"-")}.svg`;a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000)};
  const printQr=()=>{if(!recentQr)return;const svg=document.getElementById("room-qr-svg")?.outerHTML;if(!svg)return;const w=window.open("","_blank","width=600,height=700");if(!w)return;const safeLabel=recentQr.label.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]||""));w.document.write(`<html><head><title>Sepanta room QR</title></head><body style="font-family:sans-serif;text-align:center;padding:48px"><h1>SEPANTA HOTEL</h1><p>Scan for guest services · Room ${safeLabel}</p>${svg}</body></html>`);w.document.close();w.focus();w.print()};
- return <AdminShell titleKey="rooms"><div className="rooms-toolbar"><div><b>{q.data?.length||0} {t("roomsCount")}</b><span>· {t("manageRoomsHint")}</span></div><Button testId="button-create-room" onClick={()=>setModal(true)}><Plus size={16}/>{words[adminLangFromStorage()].addRoom}</Button></div><p className="quiet-note">{t("qrRevokeHint")}</p>{q.isLoading?<SkeletonCards/>:q.isError?<ErrorInline message={errText(q.error)} retry={()=>q.refetch()}/>:<div className="room-grid">{q.data?.map(r=><article className="room-card" key={r.id} data-testid={`card-room-${r.id}`}><div className="room-card-top"><span className="room-icon"><BedDouble size={20}/></span><AdminStatusTag status={r.active?"accepted":"cancelled"}/></div><p className="eyebrow">{t("guestRoom").toUpperCase()}</p><h2>{r.label}</h2><div className="room-card-actions"><Button kind="quiet" testId={`button-rename-room-${r.id}`} onClick={()=>{const v=window.prompt(t("roomLabel"),r.label)?.trim();if(v&&v!==r.label)update.mutate({id:r.id,data:{label:v,active:r.active}},{onSuccess:reload})}}><Settings size={15}/>{t("edit")}</Button><Button kind="soft" testId={`button-regenerate-qr-${r.id}`} disabled={qr.isPending} onClick={()=>regenerate(r)}><RefreshCw size={15}/>{t("newQr")}</Button><Button kind="quiet" testId={`button-toggle-room-${r.id}`} onClick={()=>update.mutate({id:r.id,data:{label:r.label,active:!r.active}},{onSuccess:reload})}>{r.active?t("pauseRoom"):t("activateRoom")}</Button></div></article>)}</div>}{modal&&<Modal title={t("addGuestRoom")} close={()=>setModal(false)}><div className="form-stack"><Input label={words[adminLangFromStorage()].roomLabel} value={label} onChange={setLabel} placeholder={t("roomLabelPlaceholder")} testId="input-room-label" required/><div className="modal-actions"><Button kind="soft" testId="button-cancel-room" onClick={()=>setModal(false)}>{t("cancel")}</Button><Button testId="button-save-room" disabled={create.isPending||!label.trim()} onClick={add}>{create.isPending?t("creating"):t("createRoomQr")}</Button></div></div></Modal>}{recentQr&&<Modal title={`${t("room")} ${recentQr.label} · ${t("roomQrTitle")}`} close={()=>setRecentQr(null)}><div className="qr-modal"><QRCodeSVG id="room-qr-svg" value={recentQr.url} size={300} level="H" includeMargin/><p>{t("scanHint")}</p><div className="modal-actions"><Button kind="soft" testId="button-close-qr" onClick={()=>setRecentQr(null)}>{t("cancel")}</Button><Button kind="soft" testId="button-download-qr" onClick={downloadQr}><ArrowDownLeft size={16}/>{t("download")}</Button><Button testId="button-print-qr" onClick={printQr}><TicketCheck size={15}/>{t("print")}</Button></div></div></Modal>}</AdminShell>
+ return <AdminShell titleKey="rooms"><div className="rooms-toolbar"><div><b>{q.data?.length||0} {t("roomsCount")}</b><span>· {t("manageRoomsHint")}</span></div><Button testId="button-create-room" onClick={()=>setModal(true)}><Plus size={16}/>{words[adminLangFromStorage()].addRoom}</Button></div><p className="quiet-note">{t("qrRevokeHint")}</p>{q.isLoading?<SkeletonCards/>:q.isError?<ErrorInline message={errText(q.error)} retry={()=>q.refetch()}/>:<div className="room-grid">{q.data?.map(r=><article className="room-card" key={r.id} data-testid={`card-room-${r.id}`}><div className="room-card-top"><span className="room-icon"><BedDouble size={20}/></span><span className={`status-tag ${r.active?"status-accepted":"status-cancelled"}`}>{r.active?(adminLangFromStorage()==="fa"?"فعال":adminLangFromStorage()==="ar"?"نشط":"Active"):(adminLangFromStorage()==="fa"?"غیرفعال":adminLangFromStorage()==="ar"?"متوقف":"Paused")}</span></div><p className="eyebrow">{t("guestRoom").toUpperCase()}</p><h2>{r.label.replace(/^DEMO\s*[·•]\s*/i,"")}</h2><div className="room-card-actions"><Button kind="quiet" testId={`button-rename-room-${r.id}`} onClick={()=>{const v=window.prompt(t("roomLabel"),r.label)?.trim();if(v&&v!==r.label)update.mutate({id:r.id,data:{label:v,active:r.active}},{onSuccess:reload})}}><Settings size={15}/>{t("edit")}</Button><Button kind="soft" testId={`button-regenerate-qr-${r.id}`} disabled={qr.isPending} onClick={()=>regenerate(r)}><RefreshCw size={15}/>{t("newQr")}</Button><Button kind="quiet" testId={`button-toggle-room-${r.id}`} onClick={()=>update.mutate({id:r.id,data:{label:r.label,active:!r.active}},{onSuccess:reload})}>{r.active?t("pauseRoom"):t("activateRoom")}</Button></div></article>)}</div>}{modal&&<Modal title={t("addGuestRoom")} close={()=>setModal(false)}><div className="form-stack"><Input label={words[adminLangFromStorage()].roomLabel} value={label} onChange={setLabel} placeholder={t("roomLabelPlaceholder")} testId="input-room-label" required/><div className="modal-actions"><Button kind="soft" testId="button-cancel-room" onClick={()=>setModal(false)}>{t("cancel")}</Button><Button testId="button-save-room" disabled={create.isPending||!label.trim()} onClick={add}>{create.isPending?t("creating"):t("createRoomQr")}</Button></div></div></Modal>}{recentQr&&<Modal title={`${t("room")} ${recentQr.label} · ${t("roomQrTitle")}`} close={()=>setRecentQr(null)}><div className="qr-modal"><QRCodeSVG id="room-qr-svg" value={recentQr.url} size={300} level="H" includeMargin/><p>{t("scanHint")}</p><div className="modal-actions"><Button kind="soft" testId="button-close-qr" onClick={()=>setRecentQr(null)}>{t("cancel")}</Button><Button kind="soft" testId="button-download-qr" onClick={downloadQr}><ArrowDownLeft size={16}/>{t("download")}</Button><Button testId="button-print-qr" onClick={printQr}><TicketCheck size={15}/>{t("print")}</Button></div></div></Modal>}</AdminShell>
 }
 
 function RequestsPage(){
