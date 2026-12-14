@@ -1795,7 +1795,11 @@ body { background: var(--sp-ivory); color: var(--sp-ink); font-family: var(--sp-
 }
 html[lang="fa"] .sp-display, html[lang="ar"] .sp-display { line-height: 1.35; letter-spacing: 0; }
 
-.gw { padding-bottom: calc(var(--s-5) + 84px); }
+.gw { padding-bottom: 28px; }
+/* clearance for the floating cart dock only when it is on screen */
+.gw:has(.cart-dock) { padding-bottom: 96px; }
+/* iOS/Android rubber-band overscroll shows the root background: keep it ivory */
+html { background: var(--sp-ivory); }
 .gw-top {
   height: 60px; display: flex; align-items: center; justify-content: space-between;
   position: sticky; top: 0; z-index: 30;
