@@ -1,4 +1,12 @@
-import { getAuth } from "@clerk/express";
+/**
+ * @clerk/express is loaded lazily: in LOCAL_ADMIN_DEMO mode Clerk is never
+ * mounted on the app, so importing it eagerly is harmless but calling into it
+ * is not.
+ */
+async function clerkUserId(req: Request): Promise<string | null> {
+  const { getAuth } = await import("@clerk/express");
+  return clerkUserId(req);
+}
 import type { NextFunction, Request, Response } from "express";
 import { eq } from "drizzle-orm";
 import { db, hotelAdminsTable } from "@workspace/db";
@@ -14,7 +22,7 @@ declare global {
 export async function getSignedInUserId(req: Request): Promise<string | null> {
   const local = ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(req.socket.remoteAddress ?? "") && ["localhost", "127.0.0.1"].includes(req.hostname);
   if (process.env.LOCAL_ADMIN_DEMO === "1" && process.env.NODE_ENV !== "production" && local) return "local-demo";
-  return getAuth(req).userId ?? null;
+  return clerkUserId(req);
 }
 
 export async function findHotelAdmin(

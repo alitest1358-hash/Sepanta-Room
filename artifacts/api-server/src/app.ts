@@ -49,14 +49,25 @@ if (corsOrigins.length > 0) {
 }
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
-app.use(
-  clerkMiddleware((req) => ({
-    publishableKey: publishableKeyFromHost(
-      getClerkProxyHost(req) ?? "",
-      process.env.CLERK_PUBLISHABLE_KEY,
-    ),
-  })),
-);
+
+/**
+ * Local demo mode (LOCAL_ADMIN_DEMO=1, non-production only): staff auth is
+ * bypassed for loopback requests, so Clerk must NOT be mounted — otherwise
+ * every request 500s on a missing secret key before it reaches a route.
+ */
+const localDemoMode =
+  process.env.LOCAL_ADMIN_DEMO === "1" && process.env.NODE_ENV !== "production";
+
+if (!localDemoMode) {
+  app.use(
+    clerkMiddleware((req) => ({
+      publishableKey: publishableKeyFromHost(
+        getClerkProxyHost(req) ?? "",
+        process.env.CLERK_PUBLISHABLE_KEY,
+      ),
+    })),
+  );
+}
 
 app.use("/api", router);
 

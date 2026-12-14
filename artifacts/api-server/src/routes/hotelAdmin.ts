@@ -259,10 +259,15 @@ router.post("/admin/bootstrap", async (req, res): Promise<void> => {
     return;
   }
 
-  const user = await clerkClient.users.getUser(userId);
-  const email =
-    user.emailAddresses.find((entry) => entry.id === user.primaryEmailAddressId)?.emailAddress ??
-    user.emailAddresses[0]?.emailAddress;
+  let email: string | undefined;
+  if (userId === "local-demo") {
+    email = process.env.SEPANTA_ADMIN_EMAIL?.trim().toLowerCase();
+  } else {
+    const user = await clerkClient.users.getUser(userId);
+    email =
+      user.emailAddresses.find((entry) => entry.id === user.primaryEmailAddressId)?.emailAddress ??
+      user.emailAddresses[0]?.emailAddress;
+  }
   if (!email || email.toLowerCase() !== allowedEmail) {
     res.status(403).json({ error: "This sign-in email is not approved for first-time admin setup" });
     return;
