@@ -2330,3 +2330,11 @@ html[lang="fa"] .feedback-score b, html[lang="ar"] .feedback-score b { font-fami
 .avatar-circle { background: var(--sp-lilac-tint); color: #5B47A8; }
 .feedback-ratings span { background: var(--sp-ivory); border-radius: 8px; color: var(--sp-ink-2); }
 .feedback-ratings b { color: var(--sp-ink); }
+
+/* estimate chip on the tracking screen */
+.trk-eta {
+  display: inline-flex; align-items: center; gap: 7px;
+  margin: 0 0 18px; padding: 8px 13px;
+  background: var(--sp-peach); color: #8A4B08;
+  border-radius: 999px; font-size: 12.5px; font-weight: 700;
+}

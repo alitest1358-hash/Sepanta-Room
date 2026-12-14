@@ -224,6 +224,7 @@ function Guest() {
             :track.data?.status==="preparing"?L("شام شما در حال آماده‌سازی است.","يجري تحضير طلبك.","Your dinner is being prepared.")
             :L("سفارش شما ثبت شد.","تم استلام طلبك.","We have your order.")}</h1>
           {submitted&&<p className="trk-id">#{submitted.id.slice(-6).toUpperCase()}</p>}
+          {track.data&&!["delivered","cancelled"].includes(track.data.status)&&<p className="trk-eta"><Clock3 size={14}/>{L("تخمین آشپزخانه · حدود ۱۸ دقیقه","تقدير المطبخ · نحو ١٨ دقيقة","Estimated by the kitchen · about 18 min")}</p>}
           <ol className="trk-steps">
             {(["new","accepted","preparing","ready","delivered"] as const).map((s2,i)=>{
               const order=["new","accepted","preparing","ready","delivered"];
