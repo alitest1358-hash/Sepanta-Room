@@ -735,6 +735,28 @@
 .ad-status.s-in_progress { background: #f6efdb; color: var(--brass-deep); }
 .ad-status.s-completed { background: #e3efe8; color: #2e7d5b; }
 
+/* filter chips with live counts (orders / requests) */
+.ad-chips { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 14px; scrollbar-width: none; }
+.ad-chips::-webkit-scrollbar { display: none; }
+.ad-chips button {
+  flex: none; display: inline-flex; align-items: center; gap: 7px; cursor: pointer;
+  border: 1px solid hsl(var(--card-border)); background: hsl(var(--card)); color: var(--ink-soft);
+  padding: 8px 14px; border-radius: 999px; font-size: 12.5px; font-weight: 700;
+  transition: all .15s ease;
+}
+.ad-chips button span { display: inline-grid; place-items: center; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: hsl(var(--secondary)); font-size: 11px; color: var(--ink-mute); }
+.ad-chips button:hover { border-color: var(--pine-700); color: var(--pine-800); }
+.ad-chips button.active { background: var(--pine-800); border-color: var(--pine-800); color: var(--ivory); }
+.ad-chips button.active span { background: rgba(255,255,255,.18); color: var(--ivory); }
+
+/* in-app confirm dialog */
+.ad-confirm { max-width: 430px; }
+.ad-confirm-body { color: var(--ink-soft); font-size: 13.5px; line-height: 1.8; margin: 0 0 4px; }
+
+/* clickable dashboard stat tiles */
+a.ad-stat { text-decoration: none; transition: transform .15s ease, box-shadow .15s ease; }
+a.ad-stat:hover { transform: translateY(-2px); box-shadow: 0 8px 20px var(--elevate-2); }
+
 /* admin rows (orders / requests) */
 .ad-list { display: flex; flex-direction: column; }
 .ad-row {

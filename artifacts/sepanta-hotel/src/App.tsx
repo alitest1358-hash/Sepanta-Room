@@ -27,6 +27,15 @@ const toastBus = {
   },
   subscribe(l: (t: ToastMsg) => void) { this.listeners.add(l); return () => { this.listeners.delete(l); }; },
 };
+// In-app confirmation dialog — replaces window.confirm / window.prompt / alert
+// so the console never breaks its own visual flow with browser chrome.
+type ConfirmReq = { title: string; body: string; confirmLabel?: string; tone?: "danger" | "default" };
+const confirmBus = {
+  listeners: new Set<(r: ConfirmReq & { resolve: (v: boolean) => void }) => void>(),
+  request(req: ConfirmReq): Promise<boolean> {
+    return new Promise(resolve => { this.listeners.forEach(l => l({ ...req, resolve })) });
+  },
+};
 const queryClient = new QueryClient({
   mutationCache: new MutationCache({
     onError: (e) => {
@@ -684,6 +693,7 @@ function AdminShell({ children, titleKey }: { children: React.ReactNode; titleKe
         </div>
       </header>
       <ToastHost />
+      <ConfirmHost />
       <main className="ad-main">
         <motion.div key={location} className="ad-page-in" {...pageMotion}>
           <div className="ad-phead">
@@ -704,19 +714,19 @@ function AdminShell({ children, titleKey }: { children: React.ReactNode; titleKe
 function LogoutControl() { const { signOut } = useClerk(); const { t } = useAdminI18n(); return <button className="ad-logout" onClick={() => signOut({ redirectUrl: basePath || "/" })} title={words.en.signOut} data-testid="button-sign-out"><LogOut size={16} /></button>; }
 
 function Dashboard() {
-  const { t, fmtDateTime } = useAdminI18n();
+  const { t, fmtDateTime, lang } = useAdminI18n();
   const q = API.useGetAdminDashboard({ query: { refetchInterval: 12000 } });
   const metrics = [
-    { label: t("activeOrders"), value: q.data?.activeOrders, icon: <Utensils size={17} /> },
-    { label: t("pendingRequests"), value: q.data?.pendingRequests, icon: <ConciergeBell size={17} /> },
-    { label: t("activeRooms"), value: q.data?.activeRooms, icon: <BedDouble size={17} /> },
-    { label: t("guestRating"), value: q.data?.averageRating?.toFixed(1), icon: <Star size={17} /> },
+    { label: t("activeOrders"), value: q.data?.activeOrders, icon: <Utensils size={17} />, href: "/admin/orders" },
+    { label: t("pendingRequests"), value: q.data?.pendingRequests, icon: <ConciergeBell size={17} />, href: "/admin/requests" },
+    { label: t("activeRooms"), value: q.data?.activeRooms, icon: <BedDouble size={17} />, href: "/admin/rooms" },
+    { label: t("guestRating"), value: q.data?.averageRating?.toFixed(1), icon: <Star size={17} />, href: "/admin/feedback" },
   ];
   return <AdminShell titleKey="dashboard">{q.isLoading
     ? <div className="ad-stats">{metrics.map((m, i) => <div className="skeleton metric-skeleton" key={i} />)}</div>
     : q.isError ? <ErrorInline message={errText(q.error)} retry={() => q.refetch()} /> : <>
       <div className="ad-stats">
-        {metrics.map((m, i) => <article className="ad-stat" key={m.label} data-testid={`metric-${i}`}><span className="ad-stat-icon">{m.icon}</span><small>{m.label}</small><b>{m.value ?? "—"}</b></article>)}
+        {metrics.map((m, i) => <Link className="ad-stat" key={m.label} href={m.href} data-testid={`metric-${i}`}><span className="ad-stat-icon">{m.icon}</span><small>{m.label}</small><b>{m.value ?? "—"}</b></Link>)}
       </div>
       <div className="ad-dash-grid">
         <div className="ad-card">
@@ -725,7 +735,7 @@ function Dashboard() {
             {q.data?.recentOrders?.map(o => <article className="ad-row" key={o.id} data-testid={`recent-order-${o.id}`}>
               <span className="ad-ic"><Utensils size={16} /></span>
               <div className="ad-row-main"><b>{t("room")} {o.roomLabel}</b><small>{fmtDateTime(o.createdAt)}</small></div>
-              <div className="ad-row-money"><b>{money(o.totalCents, adminLangFromStorage())}</b></div>
+              <div className="ad-row-money"><b>{money(o.totalCents, lang)}</b></div>
               <AdminStatusTag status={o.status} />
             </article>)}
             {!q.data?.recentOrders?.length && <Empty message={t("noOrdersArrived")} />}
@@ -747,25 +757,31 @@ function Dashboard() {
 function OrdersPage() {
   const { t, fmtDateTime, lang } = useAdminI18n();
   const [filter, setFilter] = useState(""), [search, setSearch] = useState("");
-  const params = useMemo(() => ({ status: filter || undefined, search: search || undefined }), [filter, search]);
+  // Fetch once, filter locally — so the status chips can show live counts.
+  const params = useMemo(() => ({ search: search || undefined }), [search]);
   const q = API.useGetAdminOrders(params, { query: { queryKey: API.getGetAdminOrdersQueryKey(params), refetchInterval: 10000 } });
   const update = API.useUpdateAdminOrder(), qc = useQueryClient();
-  const change = (id: string, status: string) => update.mutate({ id, data: { status: status as "accepted" } }, { onSuccess: () => { qc.invalidateQueries({ queryKey: API.getGetAdminOrdersQueryKey(params) }); qc.invalidateQueries({ queryKey: API.getGetAdminDashboardQueryKey() }) } });
+  const change = (id: string, status: string) => update.mutate({ id, data: { status: status as "accepted" } }, { onSuccess: () => { qc.invalidateQueries({ queryKey: API.getGetAdminOrdersQueryKey(params) }); qc.invalidateQueries({ queryKey: API.getGetAdminDashboardQueryKey() }); toastBus.push(lang === "fa" ? "وضعیت سفارش به‌روزرسانی شد" : lang === "ar" ? "تم تحديث حالة الطلب" : "Order status updated", "success") } });
   const statuses = ["", "new", "accepted", "preparing", "ready", "delivered", "cancelled"];
+  const all = q.data || [];
+  const counts = useMemo(() => { const c: Record<string, number> = {}; all.forEach(o => { c[o.status] = (c[o.status] || 0) + 1 }); return c }, [all]);
+  const list = filter ? all.filter(o => o.status === filter) : all;
   return <AdminShell titleKey="orders">
     <div className="ad-toolbar">
       <div className="ad-search"><Search size={16} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder={t("searchOrder")} data-testid="input-orders-search" /></div>
-      <select value={filter} onChange={e => setFilter(e.target.value)} data-testid="select-orders-status">{statuses.map(s => <option key={s} value={s}>{s ? displayStatus(s, lang) : t("allStatuses")}</option>)}</select>
       <Button kind="soft" testId="button-refresh-orders" onClick={() => q.refetch()}><RefreshCw size={15} />{t("refresh")}</Button>
+    </div>
+    <div className="ad-chips">
+      {statuses.map(s => <button key={s} className={filter === s ? "active" : ""} onClick={() => setFilter(s)} data-testid={`chip-orders-${s || "all"}`}>{s ? displayStatus(s, lang) : t("allStatuses")}<span>{s ? counts[s] || 0 : all.length}</span></button>)}
     </div>
     {q.isLoading ? <SkeletonCards /> : q.isError ? <ErrorInline message={errText(q.error)} retry={() => q.refetch()} /> :
       <div className="ad-card">
-        <div className="ad-card-head"><h2>{t("incomingOrders")}<span className="count">{q.data?.length || 0}</span></h2><span>{t("pricesToman")}</span></div>
-        {q.data?.length ? <div className="ad-list">{q.data.map(o => <article className="ad-row" key={o.id} data-testid={`row-order-${o.id}`}>
+        <div className="ad-card-head"><h2>{t("incomingOrders")}<span className="count">{list.length}</span></h2><span>{t("pricesToman")}</span></div>
+        {list.length ? <div className="ad-list">{list.map(o => <article className="ad-row" key={o.id} data-testid={`row-order-${o.id}`}>
           <span className="ad-ic"><Utensils size={16} /></span>
           <div className="ad-row-main"><b>{t("room")} {o.roomLabel}</b><small>#{o.id.slice(-7).toUpperCase()} · {fmtDateTime(o.createdAt)}</small></div>
-          <div className="ad-row-items">{o.items.map((i, j) => <span key={j}>{i.quantity} × {tr(i.name, adminLangFromStorage())}{i.notes && <small> · {i.notes}</small>}</span>)}</div>
-          <div className="ad-row-money"><b>{money(o.totalCents, adminLangFromStorage())}</b><small>{t("payment")}: {paymentLabel(o.paymentStatus, adminLangFromStorage())}</small></div>
+          <div className="ad-row-items">{o.items.map((i, j) => <span key={j}>{i.quantity} × {tr(i.name, lang)}{i.notes && <small> · {i.notes}</small>}</span>)}</div>
+          <div className="ad-row-money"><b>{money(o.totalCents, lang)}</b><small>{t("payment")}: {paymentLabel(o.paymentStatus, lang)}</small></div>
           <AdminStatusTag status={o.status} />
           <div className="ad-row-actions">
             {primaryNext(o.status) && <button className="ad-next" onClick={() => change(o.id, primaryNext(o.status)!)} data-testid={`button-next-order-${o.id}`}>{displayStatus(primaryNext(o.status)!, lang)}<ArrowLeft size={14} className="flip-x" /></button>}
@@ -799,6 +815,26 @@ function Modal({ title, close, children }: { title: string; close: () => void; c
   </section></div>;
 }
 
+function ConfirmHost() {
+  const { t, lang } = useAdminI18n();
+  const [req, setReq] = useState<(ConfirmReq & { resolve: (v: boolean) => void }) | null>(null);
+  useEffect(() => {
+    const l = (r: ConfirmReq & { resolve: (v: boolean) => void }) => setReq(r);
+    confirmBus.listeners.add(l);
+    return () => { confirmBus.listeners.delete(l) };
+  }, []);
+  const close = (v: boolean) => { req?.resolve(v); setReq(null) };
+  if (!req) return null;
+  return <div className="ad-shade" onMouseDown={e => { if (e.target === e.currentTarget) close(false) }}><section className="ad-modal ad-confirm" role="dialog" aria-modal="true">
+    <header className="ad-modal-head"><div><p className="eyebrow">SEPANTA MANAGEMENT</p><h2 className="sp-display">{req.title}</h2></div><button onClick={() => close(false)} aria-label={t("cancel")}><X size={17} /></button></header>
+    <p className="ad-confirm-body">{req.body}</p>
+    <div className="ad-modal-actions">
+      <Button kind="soft" testId="button-confirm-cancel" onClick={() => close(false)}>{t("cancel")}</Button>
+      <Button kind={req.tone === "danger" ? "danger" : "primary"} testId="button-confirm-yes" onClick={() => close(true)}>{req.confirmLabel || (lang === "fa" ? "تایید" : lang === "ar" ? "تأكيد" : "Confirm")}</Button>
+    </div>
+  </section></div>;
+}
+
 const requestTypeLabels: Record<string, Record<Lang, string>> = {
   housekeeping: { fa: "نظافت اتاق", en: "Housekeeping", ar: "تنظيف الغرفة" },
   towels: { fa: "حوله تمیز", en: "Fresh towels", ar: "مناشف نظيفة" },
@@ -820,13 +856,13 @@ const nextStatus: Record<string, { to: string }[]> = {
 };
 const primaryNext = (status: string) => nextStatus[status]?.[0]?.to ?? null;
 function paymentLabel(status: string, lang: Lang) { const labels: Record<string, Record<Lang, string>> = { pay_at_hotel_pending: { fa: "پرداخت در محل — در انتظار", en: "Pay at hotel — pending", ar: "الدفع في الفندق — معلّق" }, charged_to_room: { fa: "به حساب اتاق", en: "Charged to room", ar: "على حساب الغرفة" }, paid: { fa: "پرداخت‌شده", en: "Paid", ar: "مدفوع" }, refunded: { fa: "بازگشت داده‌شده", en: "Refunded", ar: "مسترد" } }; return labels[status]?.[lang] || status.replaceAll("_", " ") }
-function displayStatus(status: string, lang: Lang) { const labels: Record<string, Record<Lang, string>> = { new: { fa: "جدید", en: "New", ar: "جديد" }, accepted: { fa: "پذیرفته‌شده", en: "Accepted", ar: "مقبول" }, preparing: { fa: "در حال آماده‌سازی", en: "Preparing", ar: "قيد التحضير" }, ready: { fa: "آماده", en: "Ready", ar: "جاهز" }, delivered: { fa: "تحویل‌شده", en: "Delivered", ar: "تم التسليم" }, cancelled: { fa: "لغوشده", en: "Cancelled", ar: "ملغي" }, assigned: { fa: "ارجاع‌شده", en: "Assigned", ar: "تم الإسناد" }, in_progress: { fa: "در حال رسیدگی", en: "In progress", ar: "قيد التنفيذ" }, completed: { fa: "تکمیل‌شده", en: "Completed", ar: "مكتمل" } }; return labels[status]?.[lang] || status.replaceAll("_", " ") }
+function displayStatus(status: string, lang: Lang) { const labels: Record<string, Record<Lang, string>> = { new: { fa: "جدید", en: "New", ar: "جديد" }, accepted: { fa: "پذیرفته‌شده", en: "Accepted", ar: "مقبول" }, preparing: { fa: "در حال آماده‌سازی", en: "Preparing", ar: "قيد التحضير" }, ready: { fa: "آماده", en: "Ready", ar: "جاهز" }, delivered: { fa: "سرو شد", en: "Served", ar: "تم التقديم" }, cancelled: { fa: "لغوشده", en: "Cancelled", ar: "ملغي" }, assigned: { fa: "ارجاع‌شده", en: "Assigned", ar: "تم الإسناد" }, in_progress: { fa: "در حال رسیدگی", en: "In progress", ar: "قيد التنفيذ" }, completed: { fa: "تکمیل‌شده", en: "Completed", ar: "مكتمل" } }; return labels[status]?.[lang] || status.replaceAll("_", " ") }
 function SkeletonCards() { return <div className="ad-stats">{[1, 2, 3, 4].map(n => <div className="skeleton metric-skeleton" key={n} />)}</div> }
 function AdminStatusTag({ status }: { status: string }) { const { lang } = useAdminI18n(); return <span className={`ad-status s-${status}`}>{displayStatus(status, lang)}</span> }
 function adminLangFromStorage(): Lang { return getAdminLang() }
 
 function MenuPage() {
-  const { t } = useAdminI18n();
+  const { t, lang } = useAdminI18n();
   const categories = API.useGetAdminCategories(), products = API.useGetAdminProducts();
   const createCat = API.useCreateAdminCategory(), updateCat = API.useUpdateAdminCategory(), deleteCat = API.useDeleteAdminCategory();
   const createProduct = API.useCreateAdminProduct(), updateProduct = API.useUpdateAdminProduct(), deleteProduct = API.useDeleteAdminProduct(), upload = API.useRequestUploadUrl();
@@ -851,10 +887,10 @@ function MenuPage() {
       </div>
     </div>
     <div className="ad-catbar category-strip">
-      {cats.map(c => <button key={c.id} className={selectedCat === c.id ? "active" : ""} onClick={() => setSelectedCat(selectedCat === c.id ? "" : c.id)} data-testid={`filter-category-${c.id}`}>{tr(c.name, adminLangFromStorage())}<span>{items.filter(p => p.categoryId === c.id).length}</span></button>)}
+      {cats.map(c => <button key={c.id} className={selectedCat === c.id ? "active" : ""} onClick={() => setSelectedCat(selectedCat === c.id ? "" : c.id)} data-testid={`filter-category-${c.id}`}>{tr(c.name, lang)}<span>{items.filter(p => p.categoryId === c.id).length}</span></button>)}
     </div>
     <div className="ad-catmanage category-manage">
-      {cats.map(c => <span key={c.id} data-testid={`category-${c.id}`}>{tr(c.name, adminLangFromStorage())}<button onClick={() => openEditCat(c)} data-testid={`button-edit-category-${c.id}`}>{t("edit")}</button><button className="del delete-action" onClick={() => { if (confirm(`${t("deleteCategoryConfirm")} ${c.name.en}`)) deleteCat.mutate({ id: c.id }, { onSuccess: invalidate }) }} data-testid={`button-delete-category-${c.id}`}>{t("delete")}</button></span>)}
+      {cats.map(c => <span key={c.id} data-testid={`category-${c.id}`}>{tr(c.name, lang)}<button onClick={() => openEditCat(c)} data-testid={`button-edit-category-${c.id}`}>{t("edit")}</button><button className="del delete-action" onClick={() => confirmBus.request({ title: `${t("delete")} · ${tr(c.name, lang)}`, body: t("deleteCategoryConfirm"), confirmLabel: t("delete"), tone: "danger" }).then(ok => ok && deleteCat.mutate({ id: c.id }, { onSuccess: invalidate }))} data-testid={`button-delete-category-${c.id}`}>{t("delete")}</button></span>)}
     </div>
     {categories.isLoading || products.isLoading ? <SkeletonCards /> : categories.isError || products.isError ? <ErrorInline message={errText(categories.error || products.error)} retry={() => { categories.refetch(); products.refetch() }} /> :
       <div className="ad-prods admin-product-grid">
@@ -864,12 +900,12 @@ function MenuPage() {
             <span className={`ad-status ${p.available ? "s-ready" : "s-cancelled"}`}>{p.available ? t("available") : t("unavailable")}</span>
           </div>
           <div className="ad-prod-body admin-product-info">
-            <div className="names"><b>{tr(p.name, adminLangFromStorage()) || p.name.en}</b><small>{adminLangFromStorage() === "en" ? `${p.name.fa} · ${p.name.ar}` : adminLangFromStorage() === "ar" ? `${p.name.fa} · ${p.name.en}` : `${p.name.en} · ${p.name.ar}`}</small></div>
-            <span className="price">{money(p.priceCents, adminLangFromStorage())}</span>
-            <p>{tr(p.description, adminLangFromStorage()) || p.description.en || t("noDescription")}</p>
+            <div className="names"><b>{tr(p.name, lang) || p.name.en}</b><small>{lang === "en" ? `${p.name.fa} · ${p.name.ar}` : lang === "ar" ? `${p.name.fa} · ${p.name.en}` : `${p.name.en} · ${p.name.ar}`}</small></div>
+            <span className="price">{money(p.priceCents, lang)}</span>
+            <p>{tr(p.description, lang) || p.description.en || t("noDescription")}</p>
             <div className="ad-prod-actions card-actions">
               <button onClick={() => openEdit(p)} data-testid={`button-edit-product-${p.id}`}><Settings size={13} />{t("edit")}</button>
-              <button className="del delete-action" onClick={() => { if (confirm(`${t("deleteProductConfirm")} ${p.name.en}?`)) deleteProduct.mutate({ id: p.id }, { onSuccess: invalidate }) }} data-testid={`button-delete-product-${p.id}`}><X size={13} />{t("delete")}</button>
+              <button className="del delete-action" onClick={() => confirmBus.request({ title: `${t("delete")} · ${tr(p.name, lang)}`, body: t("deleteProductConfirm"), confirmLabel: t("delete"), tone: "danger" }).then(ok => ok && deleteProduct.mutate({ id: p.id }, { onSuccess: invalidate }))} data-testid={`button-delete-product-${p.id}`}><X size={13} />{t("delete")}</button>
               <button className="availability-action" onClick={() => updateProduct.mutate({ id: p.id, data: { categoryId: p.categoryId, name: p.name, description: p.description, priceCents: p.priceCents, available: !p.available, imageUrl: p.imageUrl } }, { onSuccess: invalidate })} data-testid={`button-toggle-product-${p.id}`}>{p.available ? t("pause") : t("makeAvailable")}</button>
             </div>
           </div>
@@ -877,57 +913,67 @@ function MenuPage() {
         {!items.length && <Empty message={t("menuEmpty")} />}
       </div>}
     {catModal && <Modal title={catEditing ? t("editCategory") : t("addCategory")} close={() => setCatModal(false)}><form className="frm form-stack" onSubmit={saveCat}><Input label={t("persianName")} value={catFa} onChange={setCatFa} testId="input-category-fa" required /><Input label={t("englishName")} value={catEn} onChange={setCatEn} testId="input-category-en" required /><Input label={t("arabicName")} value={catAr} onChange={setCatAr} testId="input-category-ar" required /><div className="ad-modal-actions modal-actions"><Button kind="soft" testId="button-cancel-category" onClick={() => setCatModal(false)}>{t("cancel")}</Button><Button testId="button-save-category" type="submit" disabled={createCat.isPending || updateCat.isPending}>{createCat.isPending || updateCat.isPending ? t("saving") : t("save")}</Button></div></form></Modal>}
-    {showProduct && <Modal title={editing ? t("editProduct") : t("addProduct")} close={() => setShowProduct(false)}><form className="frm form-stack product-form" onSubmit={saveProduct}><label className="field"><span>{t("category")}</span><select value={form.categoryId} onChange={e => setForm({ ...form, categoryId: e.target.value })} required data-testid="select-product-category">{cats.map(c => <option key={c.id} value={c.id}>{tr(c.name, adminLangFromStorage())}</option>)}</select></label><div className="frm-tri translation-fields"><Input label={t("persianName")} value={form.fa} onChange={v => setForm({ ...form, fa: v })} testId="input-product-fa" required /><Input label={t("englishName")} value={form.en} onChange={v => setForm({ ...form, en: v })} testId="input-product-en" required /><Input label={t("arabicName")} value={form.ar} onChange={v => setForm({ ...form, ar: v })} testId="input-product-ar" required /></div><div className="frm-tri translation-fields"><Input label={t("persianDesc")} value={form.descFa} onChange={v => setForm({ ...form, descFa: v })} testId="input-description-fa" /><Input label={t("englishDesc")} value={form.descEn} onChange={v => setForm({ ...form, descEn: v })} testId="input-description-en" /><Input label={t("arabicDesc")} value={form.descAr} onChange={v => setForm({ ...form, descAr: v })} testId="input-description-ar" /></div><div className="frm-row"><Input label={t("priceToman")} type="number" value={form.price} onChange={v => setForm({ ...form, price: v })} testId="input-product-price" required /><label className="check-field availability-check"><input type="checkbox" checked={form.available} onChange={e => setForm({ ...form, available: e.target.checked })} data-testid="input-product-available" />{t("available")}</label></div><div className="upload-box"><label className="upload-btn upload-button">{uploading ? t("uploading") : t("uploadPhoto")}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => { const f = e.target.files?.[0]; if (f) uploadImage(f) }} hidden /></label><Input label={t("imageLabel")} value={form.imageUrl} onChange={v => setForm({ ...form, imageUrl: v })} testId="input-product-image-url" />{uploadError && <p className="upload-error" role="alert" data-testid="status-upload-error">{uploadError}</p>}{form.imageUrl && <div className="upload-preview"><img src={storageSrc(form.imageUrl)} alt={t("productPreview")} /></div>}</div><div className="ad-modal-actions modal-actions"><Button kind="soft" testId="button-cancel-product" onClick={() => setShowProduct(false)}>{t("cancel")}</Button><Button testId="button-save-product" type="submit" disabled={createProduct.isPending || updateProduct.isPending}>{createProduct.isPending || updateProduct.isPending ? t("saving") : editing ? t("save") : t("createProduct")}</Button></div></form></Modal>}
+    {showProduct && <Modal title={editing ? t("editProduct") : t("addProduct")} close={() => setShowProduct(false)}><form className="frm form-stack product-form" onSubmit={saveProduct}><label className="field"><span>{t("category")}</span><select value={form.categoryId} onChange={e => setForm({ ...form, categoryId: e.target.value })} required data-testid="select-product-category">{cats.map(c => <option key={c.id} value={c.id}>{tr(c.name, lang)}</option>)}</select></label><div className="frm-tri translation-fields"><Input label={t("persianName")} value={form.fa} onChange={v => setForm({ ...form, fa: v })} testId="input-product-fa" required /><Input label={t("englishName")} value={form.en} onChange={v => setForm({ ...form, en: v })} testId="input-product-en" required /><Input label={t("arabicName")} value={form.ar} onChange={v => setForm({ ...form, ar: v })} testId="input-product-ar" required /></div><div className="frm-tri translation-fields"><Input label={t("persianDesc")} value={form.descFa} onChange={v => setForm({ ...form, descFa: v })} testId="input-description-fa" /><Input label={t("englishDesc")} value={form.descEn} onChange={v => setForm({ ...form, descEn: v })} testId="input-description-en" /><Input label={t("arabicDesc")} value={form.descAr} onChange={v => setForm({ ...form, descAr: v })} testId="input-description-ar" /></div><div className="frm-row"><Input label={t("priceToman")} type="number" value={form.price} onChange={v => setForm({ ...form, price: v })} testId="input-product-price" required /><label className="check-field availability-check"><input type="checkbox" checked={form.available} onChange={e => setForm({ ...form, available: e.target.checked })} data-testid="input-product-available" />{t("available")}</label></div><div className="upload-box"><label className="upload-btn upload-button">{uploading ? t("uploading") : t("uploadPhoto")}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => { const f = e.target.files?.[0]; if (f) uploadImage(f) }} hidden /></label><Input label={t("imageLabel")} value={form.imageUrl} onChange={v => setForm({ ...form, imageUrl: v })} testId="input-product-image-url" />{uploadError && <p className="upload-error" role="alert" data-testid="status-upload-error">{uploadError}</p>}{form.imageUrl && <div className="upload-preview"><img src={storageSrc(form.imageUrl)} alt={t("productPreview")} /></div>}</div><div className="ad-modal-actions modal-actions"><Button kind="soft" testId="button-cancel-product" onClick={() => setShowProduct(false)}>{t("cancel")}</Button><Button testId="button-save-product" type="submit" disabled={createProduct.isPending || updateProduct.isPending}>{createProduct.isPending || updateProduct.isPending ? t("saving") : editing ? t("save") : t("createProduct")}</Button></div></form></Modal>}
   </AdminShell>;
 }
 
 function RoomsPage() {
-  const { t } = useAdminI18n();
+  const { t, lang } = useAdminI18n();
   const q = API.useGetAdminRooms(), create = API.useCreateAdminRoom(), update = API.useUpdateAdminRoom(), qr = API.useRegenerateRoomQr(); const qc = useQueryClient();
   const [label, setLabel] = useState(""), [modal, setModal] = useState(false), [recentQr, setRecentQr] = useState<{ url: string; label: string } | null>(null);
+  const [renameRoom, setRenameRoom] = useState<HotelRoom | null>(null), [renameLabel, setRenameLabel] = useState("");
   const reload = () => { qc.invalidateQueries({ queryKey: API.getGetAdminRoomsQueryKey() }); qc.invalidateQueries({ queryKey: API.getGetAdminDashboardQueryKey() }) };
   const add = () => create.mutate({ data: { label, active: true } }, { onSuccess: (v) => { reload(); setRecentQr({ url: v.qrUrl, label: v.room.label }); setLabel(""); setModal(false) } });
-  const regenerate = (r: HotelRoom) => { if (!confirm(`${t("newQr")} — ${r.label}\n\n${t("qrRevokeHint")}`)) return; qr.mutate({ id: r.id }, { onSuccess: v => { reload(); setRecentQr({ url: v.qrUrl, label: v.room.label }) } }) };
+  const regenerate = (r: HotelRoom) => confirmBus.request({ title: `${t("newQr")} · ${r.label.replace(/^DEMO\s*[·•]\s*/i, "")}`, body: t("qrRevokeHint"), confirmLabel: t("newQr") }).then(ok => { if (ok) qr.mutate({ id: r.id }, { onSuccess: v => { reload(); setRecentQr({ url: v.qrUrl, label: v.room.label }) } }) });
   const downloadQr = () => { const svg = document.getElementById("room-qr-svg"); if (!svg || !recentQr) return; const blob = new Blob([svg.outerHTML], { type: "image/svg+xml;charset=utf-8" }); const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = `sepanta-room-${recentQr.label.replace(/[^a-z0-9-]/gi, "-")}.svg`; a.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000) };
   const printQr = () => { if (!recentQr) return; const svg = document.getElementById("room-qr-svg")?.outerHTML; if (!svg) return; const w = window.open("", "_blank", "width=600,height=700"); if (!w) return; const safeLabel = recentQr.label.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] || "")); w.document.write(`<html><head><title>Sepanta room QR</title></head><body style="font-family:sans-serif;text-align:center;padding:48px"><h1>SEPANTA HOTEL</h1><p>Scan for guest services · Room ${safeLabel}</p>${svg}</body></html>`); w.document.close(); w.focus(); w.print() };
   return <AdminShell titleKey="rooms">
     <div className="ad-toolbar" style={{ justifyContent: "space-between" }}>
       <b style={{ fontSize: 14 }}>{q.data?.length || 0} {t("roomsCount")} <span style={{ color: "var(--ink-mute)", fontWeight: 600 }}>· {t("manageRoomsHint")}</span></b>
-      <Button testId="button-create-room" onClick={() => setModal(true)}><Plus size={15} />{words[adminLangFromStorage()].addRoom}</Button>
+      <Button testId="button-create-room" onClick={() => setModal(true)}><Plus size={15} />{words[lang].addRoom}</Button>
     </div>
     <p className="ad-toolbar-note">{t("qrRevokeHint")}</p>
     {q.isLoading ? <SkeletonCards /> : q.isError ? <ErrorInline message={errText(q.error)} retry={() => q.refetch()} /> :
       <div className="ad-rooms room-grid">
         {q.data?.map(r => <article className="ad-room room-card" key={r.id} data-testid={`card-room-${r.id}`}>
-          <div className="ad-room-top"><span className="ad-room-ic"><BedDouble size={19} /></span><span className={`ad-status ${r.active ? "s-ready" : "s-cancelled"}`}>{r.active ? (adminLangFromStorage() === "fa" ? "فعال" : adminLangFromStorage() === "ar" ? "نشط" : "Active") : (adminLangFromStorage() === "fa" ? "غیرفعال" : adminLangFromStorage() === "ar" ? "متوقف" : "Paused")}</span></div>
+          <div className="ad-room-top"><span className="ad-room-ic"><BedDouble size={19} /></span><span className={`ad-status ${r.active ? "s-ready" : "s-cancelled"}`}>{r.active ? (lang === "fa" ? "فعال" : lang === "ar" ? "نشط" : "Active") : (lang === "fa" ? "غیرفعال" : lang === "ar" ? "متوقف" : "Paused")}</span></div>
           <div><p className="lbl">{t("guestRoom").toUpperCase()}</p><h2>{r.label.replace(/^DEMO\s*[·•]\s*/i, "")}</h2></div>
           <div className="ad-room-actions room-card-actions">
-            <Button kind="quiet" testId={`button-rename-room-${r.id}`} onClick={() => { const v = window.prompt(t("roomLabel"), r.label)?.trim(); if (v && v !== r.label) update.mutate({ id: r.id, data: { label: v, active: r.active } }, { onSuccess: reload }) }}><Settings size={14} />{t("edit")}</Button>
+            <Button kind="quiet" testId={`button-rename-room-${r.id}`} onClick={() => { setRenameRoom(r); setRenameLabel(r.label.replace(/^DEMO\s*[·•]\s*/i, "")) }}><Settings size={14} />{t("edit")}</Button>
             <Button kind="soft" testId={`button-regenerate-qr-${r.id}`} disabled={qr.isPending} onClick={() => regenerate(r)}><RefreshCw size={14} />{t("newQr")}</Button>
             <Button kind="quiet" testId={`button-toggle-room-${r.id}`} onClick={() => update.mutate({ id: r.id, data: { label: r.label, active: !r.active } }, { onSuccess: reload })}>{r.active ? t("pauseRoom") : t("activateRoom")}</Button>
           </div>
         </article>)}
       </div>}
-    {modal && <Modal title={t("addGuestRoom")} close={() => setModal(false)}><div className="frm form-stack"><Input label={words[adminLangFromStorage()].roomLabel} value={label} onChange={setLabel} placeholder={t("roomLabelPlaceholder")} testId="input-room-label" required /><div className="ad-modal-actions modal-actions"><Button kind="soft" testId="button-cancel-room" onClick={() => setModal(false)}>{t("cancel")}</Button><Button testId="button-save-room" disabled={create.isPending || !label.trim()} onClick={add}>{create.isPending ? t("creating") : t("createRoomQr")}</Button></div></div></Modal>}
+    {modal && <Modal title={t("addGuestRoom")} close={() => setModal(false)}><div className="frm form-stack"><Input label={words[lang].roomLabel} value={label} onChange={setLabel} placeholder={t("roomLabelPlaceholder")} testId="input-room-label" required /><div className="ad-modal-actions modal-actions"><Button kind="soft" testId="button-cancel-room" onClick={() => setModal(false)}>{t("cancel")}</Button><Button testId="button-save-room" disabled={create.isPending || !label.trim()} onClick={add}>{create.isPending ? t("creating") : t("createRoomQr")}</Button></div></div></Modal>}
+    {renameRoom && <Modal title={`${t("edit")} · ${renameRoom.label.replace(/^DEMO\s*[·•]\s*/i, "")}`} close={() => setRenameRoom(null)}><div className="frm form-stack"><Input label={words[lang].roomLabel} value={renameLabel} onChange={setRenameLabel} placeholder={t("roomLabelPlaceholder")} testId="input-rename-room" required /><div className="ad-modal-actions modal-actions"><Button kind="soft" testId="button-cancel-rename" onClick={() => setRenameRoom(null)}>{t("cancel")}</Button><Button testId="button-save-rename" disabled={update.isPending || !renameLabel.trim()} onClick={() => update.mutate({ id: renameRoom.id, data: { label: renameLabel.trim(), active: renameRoom.active } }, { onSuccess: () => { reload(); setRenameRoom(null) } })}>{update.isPending ? t("saving") : t("save")}</Button></div></div></Modal>}
     {recentQr && <Modal title={`${t("room")} ${recentQr.label} · ${t("roomQrTitle")}`} close={() => setRecentQr(null)}><div className="ad-qr qr-modal"><QRCodeSVG id="room-qr-svg" value={recentQr.url} size={300} level="H" includeMargin /><p>{t("scanHint")}</p><div className="ad-modal-actions modal-actions" style={{ justifyContent: "center" }}><Button kind="soft" testId="button-close-qr" onClick={() => setRecentQr(null)}>{t("cancel")}</Button><Button kind="soft" testId="button-download-qr" onClick={downloadQr}><ArrowDownLeft size={15} />{t("download")}</Button><Button testId="button-print-qr" onClick={printQr}><TicketCheck size={14} />{t("print")}</Button></div></div></Modal>}
   </AdminShell>;
 }
 
 function RequestsPage() {
   const { t, fmtDateTime, lang } = useAdminI18n();
-  const [filter, setFilter] = useState(""), [search, setSearch] = useState(""); const params = useMemo(() => ({ status: filter || undefined, search: search || undefined }), [filter, search]);
+  const [filter, setFilter] = useState(""), [search, setSearch] = useState("");
+  // Fetch once, filter locally — the chips stay populated with live counts.
+  const params = useMemo(() => ({ search: search || undefined }), [search]);
   const q = API.useGetAdminRequests(params, { query: { queryKey: API.getGetAdminRequestsQueryKey(params), refetchInterval: 10000 } }), update = API.useUpdateAdminRequest(), qc = useQueryClient();
-  const change = (id: string, status: string, assignedTo?: string) => update.mutate({ id, data: { status: status as "assigned", assignedTo: assignedTo || null } }, { onSuccess: () => { qc.invalidateQueries({ queryKey: API.getGetAdminRequestsQueryKey(params) }); qc.invalidateQueries({ queryKey: API.getGetAdminDashboardQueryKey() }) }, onError: e => alert(errText(e)) });
+  const change = (id: string, status: string, assignedTo?: string) => update.mutate({ id, data: { status: status as "assigned", assignedTo: assignedTo || null } }, { onSuccess: () => { qc.invalidateQueries({ queryKey: API.getGetAdminRequestsQueryKey(params) }); qc.invalidateQueries({ queryKey: API.getGetAdminDashboardQueryKey() }); toastBus.push(lang === "fa" ? "درخواست به‌روزرسانی شد" : lang === "ar" ? "تم تحديث الطلب" : "Request updated", "success") }, onError: e => toastBus.push(errText(e), "error") });
+  const statuses = ["", "new", "assigned", "in_progress", "completed", "cancelled"];
+  const all = q.data || [];
+  const counts = useMemo(() => { const c: Record<string, number> = {}; all.forEach(r => { c[r.status] = (c[r.status] || 0) + 1 }); return c }, [all]);
+  const list = filter ? all.filter(r => r.status === filter) : all;
   return <AdminShell titleKey="requests">
     <div className="ad-toolbar">
       <div className="ad-search"><Search size={16} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder={t("searchRequest")} data-testid="input-requests-search" /></div>
-      <select value={filter} onChange={e => setFilter(e.target.value)} data-testid="select-requests-status">{["", "new", "assigned", "in_progress", "completed", "cancelled"].map(s => <option key={s} value={s}>{s ? displayStatus(s, adminLangFromStorage()) : t("allStatuses")}</option>)}</select>
       <Button kind="soft" testId="button-refresh-requests" onClick={() => q.refetch()}><RefreshCw size={15} />{t("refresh")}</Button>
+    </div>
+    <div className="ad-chips">
+      {statuses.map(s => <button key={s} className={filter === s ? "active" : ""} onClick={() => setFilter(s)} data-testid={`chip-requests-${s || "all"}`}>{s ? displayStatus(s, lang) : t("allStatuses")}<span>{s ? counts[s] || 0 : all.length}</span></button>)}
     </div>
     {q.isLoading ? <SkeletonCards /> : q.isError ? <ErrorInline message={errText(q.error)} retry={() => q.refetch()} /> :
       <div className="ad-card request-list">
         <div className="ad-list">
-          {q.data?.map(r => <article className="ad-row request-card" key={r.id} data-testid={`card-request-${r.id}`}>
+          {list.map(r => <article className="ad-row request-card" key={r.id} data-testid={`card-request-${r.id}`}>
             <span className="ad-ic request-mark"><ConciergeBell size={17} /></span>
             <div className="ad-req-body request-info">
               <div className="ad-req-title request-title"><h3>{displayRequestType(r.type, lang)}</h3><AdminStatusTag status={r.status} /></div>
@@ -937,10 +983,10 @@ function RequestsPage() {
               {r.history.length > 0 && <div className="ad-history request-history" data-testid={`history-${r.id}`}><b>{t("history")}</b><ol>{r.history.map((h, i) => <li key={i}><AdminStatusTag status={h.status} /><span>{h.changedBy}</span><small>{fmtDateTime(h.createdAt)}</small></li>)}</ol></div>}
             </div>
             <div className="ad-row-actions" style={{ marginInlineStart: "auto" }}>
-              <select value={r.status} onChange={e => change(r.id, e.target.value, r.assignedTo || undefined)} aria-label={t("requestStatus")} data-testid={`select-request-status-${r.id}`}>{["new", "assigned", "in_progress", "completed", "cancelled"].map(s => <option key={s} value={s}>{displayStatus(s, adminLangFromStorage())}</option>)}</select>
+              <select value={r.status} onChange={e => change(r.id, e.target.value, r.assignedTo || undefined)} aria-label={t("requestStatus")} data-testid={`select-request-status-${r.id}`}>{["new", "assigned", "in_progress", "completed", "cancelled"].map(s => <option key={s} value={s}>{displayStatus(s, lang)}</option>)}</select>
             </div>
           </article>)}
-          {!q.data?.length && <Empty message={t("noRequests")} />}
+          {!list.length && <Empty message={t("noRequests")} />}
         </div>
       </div>}
   </AdminShell>;
