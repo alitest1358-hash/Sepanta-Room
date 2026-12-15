@@ -6,7 +6,7 @@ import { shadcn } from "@clerk/themes";
 import { Route, Switch, Link, Router as WouterRouter, useLocation } from "wouter";
 import * as API from "@workspace/api-client-react";
 import type { MenuProduct, MenuCategory, HotelRoom } from "@workspace/api-client-react";
-import { Activity, Home as HomeIcon, ArrowDownLeft, ArrowLeft, ArrowRight, BedDouble, Check, Clock3, Coffee, ConciergeBell, DoorOpen, Globe2, Hotel, LogOut, Menu as MenuIcon, MessageSquareText, Minus, PackageCheck, Plus, RefreshCw, Search, Send, Settings, ShieldCheck, ShoppingBag, Sparkles, Star, TicketCheck, Utensils, X } from "lucide-react";
+import { Activity, QrCode, Home as HomeIcon, ArrowDownLeft, ArrowLeft, ArrowRight, BedDouble, Check, Clock3, Coffee, ConciergeBell, DoorOpen, Globe2, Hotel, LogOut, Menu as MenuIcon, MessageSquareText, Minus, PackageCheck, Plus, RefreshCw, Search, Send, Settings, ShieldCheck, ShoppingBag, Sparkles, Star, TicketCheck, Utensils, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import { motion } from "framer-motion";
 
@@ -86,7 +86,13 @@ function ErrorInline({ message, retry }: { message: string; retry: () => void })
 
 // ── GUEST ────────────────────────────────────────────────────────────────────
 function Guest() {
-  const [lang, setLang] = useState<Lang>(() => (localStorage.getItem("sepanta-language") as Lang) || "fa");
+  // First visit: follow the browser language. After that: the guest's choice.
+  const [lang, setLang] = useState<Lang>(() => {
+    const saved = localStorage.getItem("sepanta-language") as Lang | null;
+    if (saved === "fa" || saved === "en" || saved === "ar") return saved;
+    const nav = ((navigator.languages && navigator.languages[0]) || navigator.language || "").toLowerCase();
+    return nav.startsWith("fa") ? "fa" : nav.startsWith("ar") ? "ar" : "en";
+  });
   const setLocale = (l: Lang) => { setLang(l); localStorage.setItem("sepanta-language", l); };
   useEffect(() => { document.documentElement.lang = lang; document.documentElement.dir = dir(lang); }, [lang]);
   const t = words[lang], token = new URLSearchParams(window.location.search).get("roomToken") || "";
@@ -94,7 +100,9 @@ function Guest() {
   const room = API.useGetGuestRoom(params, { query: { enabled: token.length >= 40, queryKey: API.getGetGuestRoomQueryKey(params) } });
   const menu = API.useGetMenu();
   const place = API.usePlaceOrder(), service = API.useCreateServiceRequest(), feedback = API.useSubmitFeedback();
-  const [section, setSection] = useState<"home" | "menu" | "room" | "services" | "feedback" | "track">("home");
+  // Returning guest (same tab session): land where they left off.
+  const [section, setSection] = useState<GuestSection>(() => { try { const s = sessionStorage.getItem("sepanta-section"); if (s === "home" || s === "menu" || s === "room" || s === "services" || s === "feedback" || s === "track") return s; } catch {} return "home" });
+  const go = (s: GuestSection) => { setSection(s); try { sessionStorage.setItem("sepanta-section", s); } catch {} window.scrollTo({ top: 0, behavior: "smooth" }); };
   const [category, setCategory] = useState("");
   const [cart, setCart] = useState<Record<string, number>>({});
   const [submitted, setSubmitted] = useState<{ token: string; id: string } | null>(() => { try { const v = JSON.parse(sessionStorage.getItem("sepanta-active-order") || "null"); return v && typeof v.token === "string" && v.token.length >= 40 && typeof v.id === "string" ? v : null } catch { return null } });
@@ -119,10 +127,10 @@ function Guest() {
     ["maintenance", "Maintenance", "تعمیرات", "الصيانة"],
     ["custom", "Something else", "سایر موارد", "طلب آخر"],
   ];
-  const submitOrder = () => { if (!token || !cartProducts.length) return; place.mutate({ data: { roomToken: token, items: cartProducts.map(p => ({ productId: p.id, quantity: cart[p.id], notes: itemNotes[p.id]?.trim() || null })) } }, { onSuccess: o => { const active = { token: o.trackingToken, id: o.id }; setSubmitted(active); sessionStorage.setItem("sepanta-active-order", JSON.stringify(active)); setCart({}); setItemNotes({}); setCartOpen(false); setSection("track"); setNotice("") }, onError: e => setNotice(errText(e)) }) };
+  const submitOrder = () => { if (!token || !cartProducts.length) return; place.mutate({ data: { roomToken: token, items: cartProducts.map(p => ({ productId: p.id, quantity: cart[p.id], notes: itemNotes[p.id]?.trim() || null })) } }, { onSuccess: o => { const active = { token: o.trackingToken, id: o.id }; setSubmitted(active); sessionStorage.setItem("sepanta-active-order", JSON.stringify(active)); setCart({}); setItemNotes({}); setCartOpen(false); go("track"); setNotice("") }, onError: e => setNotice(errText(e)) }) };
   const submitService = () => { service.mutate({ data: { roomToken: token, type: serviceType as "housekeeping", details: details || undefined } }, { onSuccess: () => { setDetails(""); setNotice(lang === "fa" ? "درخواست شما ثبت شد" : lang === "ar" ? "تم تسجيل طلبك" : "Your request has been sent.") }, onError: e => setNotice(errText(e)) }) };
   const submitRating = () => feedback.mutate({ data: { roomToken: token, hotelRating: ratings[0], restaurantRating: ratings[1], cleanlinessRating: ratings[2], staffRating: ratings[3], comment: comment || null, anonymous } }, { onSuccess: () => { setNotice(lang === "fa" ? "ممنون از همراهی شما" : lang === "ar" ? "شكراً لمشاركتنا رأيك" : "Thank you for sharing your thoughts."); setComment("") }, onError: e => setNotice(errText(e)) });
-  const track = API.useGetGuestOrder(submitted?.token || "", { query: { enabled: !!submitted?.token, queryKey: API.getGetGuestOrderQueryKey(submitted?.token || ""), refetchInterval: 12000 } });
+  const track = API.useGetGuestOrder(submitted?.token || "", { query: { enabled: !!submitted?.token, queryKey: API.getGetGuestOrderQueryKey(submitted?.token || ""), refetchInterval: 8000 } });
   const keyName = (p: MenuProduct) => tr(p.name, lang).replace(/^DEMO\s*[·•]\s*/i, "");
   const roomNo = localDigits(room.data?.label?.replace(/^DEMO · /, "").replace(/^Room\s*/i, "") || "", lang);
   const L = (fa: string, ar: string, en: string) => lang === "fa" ? fa : lang === "ar" ? ar : en;
@@ -133,21 +141,28 @@ function Guest() {
     : status === "ready" ? L("سفارش شما آماده است.", "طلبك جاهز.", "Your order is ready.")
     : status === "preparing" ? L("در حال آماده‌سازی است.", "يجري تحضير طلبك.", "Being prepared right now.")
     : L("سفارش شما ثبت شد.", "تم استلام طلبك.", "We have your order.");
+  // Time-aware greeting: the app says good morning when it actually is morning.
+  const hour = new Date().getHours();
+  const greeting = hour < 12
+    ? L("صبح بخیر، خوش آمدید", "صباح الخير، أهلاً بك", "Good morning, welcome home")
+    : hour < 18
+      ? L("عصر بخیر، خوش آمدید", "مساء الخير، أهلاً بك", "Good afternoon, welcome home")
+      : L("شب بخیر، خوش آمدید", "مساء الخير، أهلاً بك", "Good evening, welcome home");
 
-  if (token.length < 40) return <div className="sp-app" dir={dir(lang)}><header className="sp-topbar"><Brand /><LanguagePicker lang={lang} setLang={setLocale} /></header><div className="sp-err"><div className="sp-err-mark"><DoorOpen size={24} /></div><p className="eyebrow">SEPANTA HOTEL</p><h1 className="sp-display">{t.welcome}</h1><p>{t.unavailable}</p><small>{L("برای شروع، کد QR اتاق را اسکن کنید.", "امسح رمز QR الموجود في غرفتك للبدء.", "Scan the room QR code to get started.")}</small></div></div>;
+  if (token.length < 40) return <div className="sp-app" dir={dir(lang)}><header className="sp-topbar"><Brand /><LanguagePicker lang={lang} setLang={setLocale} /></header><div className="sp-err"><div className="sp-err-mark"><QrCode size={24} /></div><p className="eyebrow">SEPANTA HOTEL</p><h1 className="sp-display">{t.welcome}</h1><p>{t.unavailable}</p><small>{L("برای شروع، کد QR اتاق را اسکن کنید.", "امسح رمز QR الموجود في غرفتك للبدء.", "Scan the room QR code to get started.")}</small></div></div>;
   if (room.isLoading || menu.isLoading) return <div className="sp-app" dir={dir(lang)}><header className="sp-topbar"><Brand /><LanguagePicker lang={lang} setLang={setLocale} /></header><div className="sp-main"><div className="sp-skel"><div className="skeleton sk-hero" /><div className="skeleton sk-line" /><div className="skeleton sk-line short" /><div className="sk-grid"><div className="skeleton" /><div className="skeleton" /></div></div></div></div>;
   if (room.isError || menu.isError) return <div className="sp-app" dir={dir(lang)}><header className="sp-topbar"><Brand /><LanguagePicker lang={lang} setLang={setLocale} /></header><div className="sp-err"><p>{errText(room.error || menu.error)}</p><Button testId="button-retry-guest" onClick={() => { room.refetch(); menu.refetch() }}>{t.tryAgain}</Button></div></div>;
 
   const sp = sheetProduct ? products.find(p => p.id === sheetProduct) : null;
-  const tabs: [GuestSection, React.ReactNode, string][] = [
-    ["home", <HomeIcon size={19} key="i" />, L("خانه", "الرئيسية", "Home")],
-    ["menu", <Utensils size={19} key="i" />, L("رستوران", "المطعم", "Dining")],
-    ["services", <ConciergeBell size={19} key="i" />, L("خدمات", "الخدمات", "Service")],
-    ["feedback", <Star size={19} key="i" />, L("نظر شما", "تقييمك", "Rate")],
-    ["track", <PackageCheck size={19} key="i" />, L("پیگیری", "التتبع", "Track")],
+  const tabs: [GuestSection, React.ReactNode, string, number][] = [
+    ["home", <HomeIcon size={19} key="i" />, L("خانه", "الرئيسية", "Home"), 0],
+    ["menu", <Utensils size={19} key="i" />, L("رستوران", "المطعم", "Dining"), cartCount],
+    ["services", <ConciergeBell size={19} key="i" />, L("خدمات", "الخدمات", "Service"), 0],
+    ["feedback", <Star size={19} key="i" />, L("نظر شما", "تقييمك", "Rate"), 0],
+    ["track", <PackageCheck size={19} key="i" />, L("پیگیری", "التتبع", "Track"), 0],
   ];
 
-  return <div className="sp-app gw" dir={dir(lang)} data-testid="guest-experience">
+  return <div className="sp-app" dir={dir(lang)} data-testid="guest-experience">
     <header className="sp-topbar">
       <div className="sp-brand">
         <span className="sp-brand-mark"><Hotel size={18} /></span>
@@ -166,14 +181,14 @@ function Guest() {
       {section === "home" && <motion.section className="sp-page" key="home" {...pageMotion}>
         <div className="sp-hello">
           <p className="eyebrow">SEPANTA HOTEL</p>
-          <h1 className="sp-display">{L("عصر بخیر، خوش آمدید", "أهلاً بك في سبنتا", "Good evening, welcome home")}</h1>
+          <h1 className="sp-display">{greeting}</h1>
           <p>{L("خدماتی با سلیقه، از اتاق شما.", "خدمة راقية تبدأ من غرفتك.", "Thoughtful service, right from your room.")}</p>
         </div>
-        {submitted && <button className="sp-active" onClick={() => setSection("track")} data-testid="home-active-order">
+        {submitted && <button className="sp-active" onClick={() => go("track")} data-testid="home-active-order">
           <span className="sp-active-l"><b><PackageCheck size={16} />{L("سفارش فعال", "طلب نشط", "Active order")} · #{submitted.id.slice(-6).toUpperCase()}</b><small>{track.data ? guestStatusLine(track.data.status) : t.track}</small></span>
           <span className="sp-active-r">{L("مشاهده", "عرض", "View")}<ArrowLeft size={15} className="flip-x" /></span>
         </button>}
-        <button className="sp-banner" onClick={() => setSection("menu")} data-testid="home-food">
+        <button className="sp-banner" onClick={() => go("menu")} data-testid="home-food">
           <img src={hotelImg("facade")} alt={L("نمای هتل سپنتا", "واجهة فندق سبنتا", "Sepanta Hotel")} fetchPriority="high" width={721} height={1120} />
           <span className="sp-banner-caption">
             <span><b>{L("رستوران", "المطعم", "Restaurant")}</b><small>{L("تا ساعت ۲۳:۳۰ · تحویل در اتاق", "حتى ٢٣:٣٠ · توصيل للغرفة", "Open until 23:30 · Delivered to your room")}</small></span>
@@ -181,10 +196,10 @@ function Guest() {
           </span>
         </button>
         <div className="sp-tiles">
-          <button className="sp-tile" onClick={() => setSection("room")} data-testid="home-room"><BedDouble size={20} /><b>{L("اتاق شما", "غرفتك", "Your room")}</b><small>{L("امکانات و اطلاعات اتاق", "تفاصيل الغرفة", "Details & amenities")}</small></button>
-          <button className="sp-tile" onClick={() => setSection("services")} data-testid="home-services"><ConciergeBell size={20} /><b>{L("خدمات اتاق", "خدمات الغرفة", "Room service")}</b><small>{L("حوله، بالش، نظافت و…", "مناشف، وسائد، تنظيف…", "Towels, pillows, cleaning…")}</small></button>
-          <button className="sp-tile" onClick={() => setSection("feedback")} data-testid="home-feedback"><Star size={20} /><b>{L("نظر شما", "تقييمك", "Feedback")}</b><small>{L("اقامتتان را امتیاز دهید", "قيّم إقامتك", "Rate your stay")}</small></button>
-          <button className={`sp-tile ${submitted ? "" : "is-disabled"}`} onClick={() => submitted && setSection("track")} data-testid="home-track" disabled={!submitted} style={submitted ? undefined : { opacity: .45, cursor: "default" }}><PackageCheck size={20} /><b>{L("پیگیری سفارش", "تتبع الطلب", "Track order")}</b><small>{submitted ? L("سفارش شما در جریان است", "طلبك قيد التنفيذ", "Your order is on its way") : L("هنوز سفارشی ثبت نشده", "لا يوجد طلب بعد", "No active order yet")}</small></button>
+          <button className="sp-tile" onClick={() => go("room")} data-testid="home-room"><BedDouble size={20} /><b>{L("اتاق شما", "غرفتك", "Your room")}</b><small>{L("امکانات و اطلاعات اتاق", "تفاصيل الغرفة", "Details & amenities")}</small></button>
+          <button className="sp-tile" onClick={() => go("services")} data-testid="home-services"><ConciergeBell size={20} /><b>{L("خدمات اتاق", "خدمات الغرفة", "Room service")}</b><small>{L("حوله، بالش، نظافت و…", "مناشف، وسائد، تنظيف…", "Towels, pillows, cleaning…")}</small></button>
+          <button className="sp-tile" onClick={() => go("feedback")} data-testid="home-feedback"><Star size={20} /><b>{L("نظر شما", "تقييمك", "Feedback")}</b><small>{L("اقامتتان را امتیاز دهید", "قيّم إقامتك", "Rate your stay")}</small></button>
+          <button className={`sp-tile ${submitted ? "" : "is-disabled"}`} onClick={() => submitted && go("track")} data-testid="home-track" disabled={!submitted} style={submitted ? undefined : { opacity: .45, cursor: "default" }}><PackageCheck size={20} /><b>{L("پیگیری سفارش", "تتبع الطلب", "Track order")}</b><small>{submitted ? L("سفارش شما در جریان است", "طلبك قيد التنفيذ", "Your order is on its way") : L("هنوز سفارشی ثبت نشده", "لا يوجد طلب بعد", "No active order yet")}</small></button>
         </div>
         <div className="sp-strip">
           <div><b>07:00 — 23:30</b><small>{L("سرویس غذا", "خدمة الطعام", "Room dining")}</small></div>
@@ -266,14 +281,14 @@ function Guest() {
               </ol>
               {track.data?.status === "cancelled" && <p className="sp-trk-cancel-note">{L("برای اطلاعات بیشتر با پذیرش تماس بگیرید.", "اتصل بالاستقبال لمزيد من المعلومات.", "Contact reception for details.")}</p>}
               <div className="sp-trk-total"><span>{t.total}</span><b>{money(track.data?.totalCents || 0, lang)}</b></div>
-              <Button kind="quiet" className="sp-trk-again" testId="button-order-again" onClick={() => setSection("menu")}>{L("سفارش دیگر", "اطلب مرة أخرى", "Order something else")}</Button>
+              <Button kind="quiet" className="sp-trk-again" testId="button-order-again" onClick={() => go("menu")}>{L("سفارش دیگر", "اطلب مرة أخرى", "Order something else")}</Button>
             </>}
       </motion.section>}
 
       {/* ROOM */}
       {section === "room" && <motion.section className="sp-page" key="room" {...pageMotion}>
         <div className="sp-phead">
-          <button className="sp-back" onClick={() => setSection("home")} aria-label={L("بازگشت", "رجوع", "Back")}><ArrowLeft size={17} className="flip-x" /></button>
+          <button className="sp-back" onClick={() => go("home")} aria-label={L("بازگشت", "رجوع", "Back")}><ArrowLeft size={17} className="flip-x" /></button>
           <h1 className="sp-display">{L("اتاق شما", "غرفتك", "Your room")}</h1>
         </div>
         <div className="sp-room-hero"><img src={hotelImg("room-bed")} alt={L("تخت اتاق", "سرير الغرفة", "Room bed")} loading="lazy" width={1158} height={549} /></div>
@@ -302,7 +317,7 @@ function Guest() {
           <span className="sp-tag">{selectedCatName(cats, sp.categoryId, lang)}</span>
           <h2 className="sp-display">{keyName(sp)}</h2>
           <p>{tr(sp.description, lang)}</p>
-          <label className="sp-note"><span style={{ display: "block", fontSize: 12.5, fontWeight: 700, color: "var(--ink-soft)", marginBottom: 7 }}>{L("توضیحات سفارش", "ملاحظات الطلب", "Special instructions")}</span><input style={{ width: "100%", boxSizing: "border-box", border: "1px solid var(--border)", background: "var(--ivory-2)", borderRadius: 12, padding: "11px 14px", outline: "none" }} value={itemNotes[sp.id] || ""} onChange={e => setItemNotes(n => ({ ...n, [sp.id]: e.target.value.slice(0, 500) }))} placeholder={L("مثلاً بدون پیاز", "مثلاً بدون بصل", "No onions, please")} data-testid={`input-item-note-${sp.id}`} maxLength={500} /></label>
+          <label className="sp-note"><span>{L("توضیحات سفارش", "ملاحظات الطلب", "Special instructions")}</span><input value={itemNotes[sp.id] || ""} onChange={e => setItemNotes(n => ({ ...n, [sp.id]: e.target.value.slice(0, 500) }))} placeholder={L("مثلاً بدون پیاز", "مثلاً بدون بصل", "No onions, please")} data-testid={`input-item-note-${sp.id}`} maxLength={500} /></label>
           <div className="sp-sheet-foot">
             <span className="sp-qty on-ivory"><button onClick={() => updateCart(sp.id, (cart[sp.id] || 0) - 1)} aria-label="Decrease"><Minus size={15} /></button><b>{localDigits(String(cart[sp.id] || 0), lang)}</b><button onClick={() => updateCart(sp.id, (cart[sp.id] || 0) + 1)} aria-label="Increase"><Plus size={15} /></button></span>
             <button className="sp-sheet-add" onClick={() => { updateCart(sp.id, (cart[sp.id] || 0) + 1); setSheetProduct(null) }} data-testid={`button-add-${sp.id}`}>{t.add} · {money(sp.priceCents, lang)}</button>
@@ -336,10 +351,11 @@ function Guest() {
 
     {/* bottom tab bar */}
     <nav className="sp-tabs" aria-label={L("ناوبری", "التنقل", "Navigation")}>
-      {tabs.map(([key, icon, label]) => {
+      {tabs.map(([key, icon, label, badge]) => {
         const disabled = key === "track" && !submitted;
-        return <button key={key} className={`sp-tab ${section === key ? "active" : ""}`} onClick={() => setSection(key)} disabled={disabled} data-testid={`tab-${key}`}>
-          {icon}<span>{label}</span>
+        return <button key={key} className={`sp-tab ${section === key ? "active" : ""}`} onClick={() => go(key)} disabled={disabled} data-testid={`tab-${key}`}>
+          <span className="sp-tab-ico">{icon}{badge > 0 && <b className="sp-tab-badge">{localDigits(String(badge), lang)}</b>}</span>
+          <span>{label}</span>
         </button>;
       })}
     </nav>
