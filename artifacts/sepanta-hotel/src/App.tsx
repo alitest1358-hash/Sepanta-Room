@@ -84,6 +84,29 @@ function ErrorInline({ message, retry }: { message: string; retry: () => void })
   return <div className="error-inline"><span>{message}</span><button onClick={retry} data-testid="button-retry"><RefreshCw size={14} />Retry</button></div>;
 }
 
+// Sepanta restaurant works with meal periods, not room delivery:
+// the guest pre-orders a meal during the window before it and the
+// restaurant serves it at the table — nothing is brought to the room.
+type MealKey = "breakfast" | "lunch" | "dinner";
+const MEALS: { key: MealKey; fa: string; ar: string; en: string; serveH: number; deadlineH: number; breakfastOnly?: boolean }[] = [
+  { key: "breakfast", fa: "صبحانه", ar: "الفطور", en: "Breakfast", serveH: 7.5, deadlineH: 22, breakfastOnly: true },
+  { key: "lunch", fa: "ناهار", ar: "الغداء", en: "Lunch", serveH: 12.5, deadlineH: 10 },
+  { key: "dinner", fa: "شام", ar: "العشاء", en: "Dinner", serveH: 20, deadlineH: 18 },
+];
+const hhmm = (d: Date) => `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+// Next occurrence of each meal + the moment pre-orders close for it.
+function computeMeals(now = new Date()) {
+  return MEALS.map(m => {
+    const serve = new Date(now);
+    serve.setHours(Math.floor(m.serveH), Math.round((m.serveH % 1) * 60), 0, 0);
+    if (serve <= now) serve.setDate(serve.getDate() + 1);
+    const deadline = new Date(serve);
+    if (m.breakfastOnly) deadline.setDate(deadline.getDate() - 1); // breakfast closes 22:00 the night before
+    deadline.setHours(Math.floor(m.deadlineH), Math.round((m.deadlineH % 1) * 60), 0, 0);
+    return { ...m, serve, deadline, open: now < deadline, tomorrow: serve.toDateString() !== now.toDateString() };
+  });
+}
+
 // ── GUEST ────────────────────────────────────────────────────────────────────
 function Guest() {
   // First visit: follow the browser language. After that: the guest's choice.
@@ -104,8 +127,9 @@ function Guest() {
   const [section, setSection] = useState<GuestSection>(() => { try { const s = sessionStorage.getItem("sepanta-section"); if (s === "home" || s === "menu" || s === "room" || s === "services" || s === "feedback" || s === "track") return s; } catch {} return "home" });
   const go = (s: GuestSection) => { setSection(s); try { sessionStorage.setItem("sepanta-section", s); } catch {} window.scrollTo({ top: 0, behavior: "smooth" }); };
   const [category, setCategory] = useState("");
-  const [cart, setCart] = useState<Record<string, number>>({});
-  const [submitted, setSubmitted] = useState<{ token: string; id: string } | null>(() => { try { const v = JSON.parse(sessionStorage.getItem("sepanta-active-order") || "null"); return v && typeof v.token === "string" && v.token.length >= 40 && typeof v.id === "string" ? v : null } catch { return null } });
+  const [carts, setCarts] = useState<Record<string, Record<string, number>>>({});
+  const [mealKey, setMealKey] = useState<MealKey>(() => (computeMeals().find(m => m.open)?.key || "dinner"));
+  const [submitted, setSubmitted] = useState<{ token: string; id: string; meal?: MealKey; serve?: string; tomorrow?: boolean } | null>(() => { try { const v = JSON.parse(sessionStorage.getItem("sepanta-active-order") || "null"); return v && typeof v.token === "string" && v.token.length >= 40 && typeof v.id === "string" ? v : null } catch { return null } });
   const [itemNotes, setItemNotes] = useState<Record<string, string>>({});
   const [serviceType, setServiceType] = useState("housekeeping"), [details, setDetails] = useState("");
   const [ratings, setRatings] = useState([5, 5, 5, 5]), [comment, setComment] = useState(""), [anonymous, setAnonymous] = useState(false);
@@ -113,11 +137,18 @@ function Guest() {
   const [sheetProduct, setSheetProduct] = useState<string | null>(null);
   const [cartOpen, setCartOpen] = useState(false);
   const cats = menu.data?.categories || [], products = menu.data?.products || [];
-  const selectedCategory = category || cats[0]?.id || "";
+  const meals = useMemo(() => computeMeals(), []);
+  const meal = meals.find(m => m.key === mealKey) || meals[meals.length - 1];
+  const cart = carts[mealKey] || {};
+  // Breakfast has its own menu; lunch & dinner share the main menu.
+  const breakfastCatId = cats.find(c => /breakfast|صبحانه|فطور/i.test(`${c.name.en} ${c.name.fa} ${c.name.ar}`))?.id || "";
+  const mealCats = meal.breakfastOnly ? cats.filter(c => c.id === breakfastCatId) : cats.filter(c => c.id !== breakfastCatId);
+  const mealProducts = products.filter(p => mealCats.some(c => c.id === p.categoryId));
+  const selectedCategory = category || mealCats[0]?.id || "";
   const cartProducts = products.filter(p => cart[p.id] > 0);
   const total = cartProducts.reduce((s, p) => s + p.priceCents * cart[p.id], 0);
   const cartCount = cartProducts.reduce((n, p) => n + cart[p.id], 0);
-  const updateCart = (id: string, n: number) => setCart(c => { const v = Math.max(0, Math.min(25, n)); const next = { ...c }; if (v === 0) delete next[id]; else next[id] = v; return next });
+  const updateCart = (id: string, n: number) => setCarts(c => { const cur = { ...(c[mealKey] || {}) }; const v = Math.max(0, Math.min(25, n)); if (v === 0) delete cur[id]; else cur[id] = v; return { ...c, [mealKey]: cur } });
   const serviceTypes: [string, string, string, string][] = [
     ["housekeeping", "Housekeeping", "خانه‌داری", "التدبير المنزلي"],
     ["towels", "Fresh towels", "حوله تمیز", "مناشف نظيفة"],
@@ -127,7 +158,7 @@ function Guest() {
     ["maintenance", "Maintenance", "تعمیرات", "الصيانة"],
     ["custom", "Something else", "سایر موارد", "طلب آخر"],
   ];
-  const submitOrder = () => { if (!token || !cartProducts.length) return; place.mutate({ data: { roomToken: token, items: cartProducts.map(p => ({ productId: p.id, quantity: cart[p.id], notes: itemNotes[p.id]?.trim() || null })) } }, { onSuccess: o => { const active = { token: o.trackingToken, id: o.id }; setSubmitted(active); sessionStorage.setItem("sepanta-active-order", JSON.stringify(active)); setCart({}); setItemNotes({}); setCartOpen(false); go("track"); setNotice("") }, onError: e => setNotice(errText(e)) }) };
+  const submitOrder = () => { if (!token || !cartProducts.length) return; place.mutate({ data: { roomToken: token, items: cartProducts.map(p => ({ productId: p.id, quantity: cart[p.id], notes: itemNotes[p.id]?.trim() || null })) } }, { onSuccess: o => { const active = { token: o.trackingToken, id: o.id, meal: mealKey, serve: hhmm(meal.serve), tomorrow: meal.tomorrow }; setSubmitted(active); sessionStorage.setItem("sepanta-active-order", JSON.stringify(active)); setCarts(c => ({ ...c, [mealKey]: {} })); setItemNotes({}); setCartOpen(false); go("track"); setNotice("") }, onError: e => setNotice(errText(e)) }) };
   const submitService = () => { service.mutate({ data: { roomToken: token, type: serviceType as "housekeeping", details: details || undefined } }, { onSuccess: () => { setDetails(""); setNotice(lang === "fa" ? "درخواست شما ثبت شد" : lang === "ar" ? "تم تسجيل طلبك" : "Your request has been sent.") }, onError: e => setNotice(errText(e)) }) };
   const submitRating = () => feedback.mutate({ data: { roomToken: token, hotelRating: ratings[0], restaurantRating: ratings[1], cleanlinessRating: ratings[2], staffRating: ratings[3], comment: comment || null, anonymous } }, { onSuccess: () => { setNotice(lang === "fa" ? "ممنون از همراهی شما" : lang === "ar" ? "شكراً لمشاركتنا رأيك" : "Thank you for sharing your thoughts."); setComment("") }, onError: e => setNotice(errText(e)) });
   const track = API.useGetGuestOrder(submitted?.token || "", { query: { enabled: !!submitted?.token, queryKey: API.getGetGuestOrderQueryKey(submitted?.token || ""), refetchInterval: 8000 } });
@@ -135,12 +166,21 @@ function Guest() {
   const roomNo = localDigits(room.data?.label?.replace(/^DEMO · /, "").replace(/^Room\s*/i, "") || "", lang);
   const L = (fa: string, ar: string, en: string) => lang === "fa" ? fa : lang === "ar" ? ar : en;
   const orderFlow = ["new", "accepted", "preparing", "ready", "delivered"] as const;
-  const stepNames: Record<string, string> = { new: L("ثبت شد", "تم الاستلام", "Received"), accepted: L("تأیید شد", "مؤكد", "Accepted"), preparing: L("در حال آماده‌سازی", "قيد التحضير", "Preparing"), ready: L("آماده", "جاهز", "Ready"), delivered: L("تحویل شد", "تم التسليم", "Delivered") };
-  const guestStatusLine = (status?: string) => status === "cancelled" ? L("این سفارش لغو شد.", "تم إلغاء هذا الطلب.", "This order was cancelled.")
-    : status === "delivered" ? L("نوش جان!", "بالهناء والشفاء!", "Delivered. Enjoy!")
-    : status === "ready" ? L("سفارش شما آماده است.", "طلبك جاهز.", "Your order is ready.")
-    : status === "preparing" ? L("در حال آماده‌سازی است.", "يجري تحضير طلبك.", "Being prepared right now.")
-    : L("سفارش شما ثبت شد.", "تم استلام طلبك.", "We have your order.");
+  const stepNames: Record<string, string> = { new: L("ثبت شد", "تم الاستلام", "Received"), accepted: L("تایید رستوران", "تأكيد المطعم", "Confirmed"), preparing: L("در حال آماده‌سازی", "قيد التحضير", "Preparing"), ready: L("آماده در رستوران", "جاهز في المطعم", "Ready at the restaurant"), delivered: L("سرو شد", "تم التقديم", "Served") };
+  const guestStatusLine = (status?: string) => status === "cancelled" ? L("این پیش‌سفارش لغو شد.", "تم إلغاء هذا الحجز.", "This pre-order was cancelled.")
+    : status === "delivered" ? L("نوش جان!", "بالهناء والشفاء!", "Enjoy your meal!")
+    : status === "ready" ? L("سفارش شما در رستوران آماده است.", "طلبك جاهز في المطعم.", "Ready for you at the restaurant.")
+    : status === "preparing" ? L("آشپزخانه در حال آماده‌سازی است.", "يجري تحضير طلبك.", "The kitchen is preparing it.")
+    : L("پیش‌سفارش شما ثبت شد.", "تم استلام حجزك.", "We have your pre-order.");
+  const mealName = (key?: MealKey) => key === "breakfast" ? L("صبحانه", "الفطور", "Breakfast") : key === "lunch" ? L("ناهار", "الغداء", "Lunch") : key === "dinner" ? L("شام", "العشاء", "Dinner") : "";
+  const mealServeLine = (s?: { meal?: MealKey; serve?: string; tomorrow?: boolean }) => {
+    if (!s?.meal) return "";
+    const day = s.tomorrow ? L("فردا", "غداً", "tomorrow") : L("امروز", "اليوم", "today");
+    const serve = localDigits(s.serve || "", lang);
+    return lang === "fa" ? `وعده ${mealName(s.meal)} ${day} · سرو ساعت ${serve} در رستوران`
+      : lang === "ar" ? `وجبة ${mealName(s.meal)} ${day} · التقديم الساعة ${serve} في المطعم`
+      : `${s.tomorrow ? "Tomorrow's" : "Today's"} ${mealName(s.meal)} · Served at ${serve} in the restaurant`;
+  };
   // Time-aware greeting: the app says good morning when it actually is morning.
   const hour = new Date().getHours();
   const greeting = hour < 12
@@ -185,13 +225,13 @@ function Guest() {
           <p>{L("خدماتی با سلیقه، از اتاق شما.", "خدمة راقية تبدأ من غرفتك.", "Thoughtful service, right from your room.")}</p>
         </div>
         {submitted && <button className="sp-active" onClick={() => go("track")} data-testid="home-active-order">
-          <span className="sp-active-l"><b><PackageCheck size={16} />{L("سفارش فعال", "طلب نشط", "Active order")} · #{submitted.id.slice(-6).toUpperCase()}</b><small>{track.data ? guestStatusLine(track.data.status) : t.track}</small></span>
+          <span className="sp-active-l"><b><PackageCheck size={16} />{L("پیش‌سفارش فعال", "حجز نشط", "Active pre-order")} · #{submitted.id.slice(-6).toUpperCase()}</b><small>{track.data ? guestStatusLine(track.data.status) : submitted.meal ? mealServeLine(submitted) : t.track}</small></span>
           <span className="sp-active-r">{L("مشاهده", "عرض", "View")}<ArrowLeft size={15} className="flip-x" /></span>
         </button>}
         <button className="sp-banner" onClick={() => go("menu")} data-testid="home-food">
           <img src={hotelImg("facade")} alt={L("نمای هتل سپنتا", "واجهة فندق سبنتا", "Sepanta Hotel")} fetchPriority="high" width={721} height={1120} />
           <span className="sp-banner-caption">
-            <span><b>{L("رستوران", "المطعم", "Restaurant")}</b><small>{L("تا ساعت ۲۳:۳۰ · تحویل در اتاق", "حتى ٢٣:٣٠ · توصيل للغرفة", "Open until 23:30 · Delivered to your room")}</small></span>
+            <span><b>{L("رستوران", "المطعم", "Restaurant")}</b><small>{L("پیش‌سفارش صبحانه، ناهار و شام · سرو در رستوران", "الحجز المسبق للوجبات · التقديم في المطعم", "Pre-order your meals · Served at the restaurant")}</small></span>
             <span className="sp-banner-go"><ArrowLeft size={17} className="flip-x" /></span>
           </span>
         </button>
@@ -199,10 +239,10 @@ function Guest() {
           <button className="sp-tile" onClick={() => go("room")} data-testid="home-room"><BedDouble size={20} /><b>{L("اتاق شما", "غرفتك", "Your room")}</b><small>{L("امکانات و اطلاعات اتاق", "تفاصيل الغرفة", "Details & amenities")}</small></button>
           <button className="sp-tile" onClick={() => go("services")} data-testid="home-services"><ConciergeBell size={20} /><b>{L("خدمات اتاق", "خدمات الغرفة", "Room service")}</b><small>{L("حوله، بالش، نظافت و…", "مناشف، وسائد، تنظيف…", "Towels, pillows, cleaning…")}</small></button>
           <button className="sp-tile" onClick={() => go("feedback")} data-testid="home-feedback"><Star size={20} /><b>{L("نظر شما", "تقييمك", "Feedback")}</b><small>{L("اقامتتان را امتیاز دهید", "قيّم إقامتك", "Rate your stay")}</small></button>
-          <button className={`sp-tile ${submitted ? "" : "is-disabled"}`} onClick={() => submitted && go("track")} data-testid="home-track" disabled={!submitted} style={submitted ? undefined : { opacity: .45, cursor: "default" }}><PackageCheck size={20} /><b>{L("پیگیری سفارش", "تتبع الطلب", "Track order")}</b><small>{submitted ? L("سفارش شما در جریان است", "طلبك قيد التنفيذ", "Your order is on its way") : L("هنوز سفارشی ثبت نشده", "لا يوجد طلب بعد", "No active order yet")}</small></button>
+          <button className={`sp-tile ${submitted ? "" : "is-disabled"}`} onClick={() => submitted && go("track")} data-testid="home-track" disabled={!submitted} style={submitted ? undefined : { opacity: .45, cursor: "default" }}><PackageCheck size={20} /><b>{L("پیگیری پیش‌سفارش", "تتبع الحجز", "Track pre-order")}</b><small>{submitted ? L("پیش‌سفارش شما در جریان است", "حجزك قيد التنفيذ", "Your pre-order is in progress") : L("هنوز پیش‌سفارشی ثبت نشده", "لا يوجد حجز بعد", "No pre-order yet")}</small></button>
         </div>
         <div className="sp-strip">
-          <div><b>07:00 — 23:30</b><small>{L("سرویس غذا", "خدمة الطعام", "Room dining")}</small></div>
+          <div><b>07:30 · 12:30 · 20:00</b><small>{L("ساعت سرو وعده‌ها", "أوقات تقديم الوجبات", "Meal serving times")}</small></div>
           <div><b>{L("۲۴ ساعته", "٢٤ ساعة", "24 / 7")}</b><small>{L("پذیرش", "الاستقبال", "Reception")}</small></div>
         </div>
       </motion.section>}
@@ -210,12 +250,19 @@ function Guest() {
       {/* MENU */}
       {section === "menu" && <motion.section className="sp-page" key="menu" {...pageMotion}>
         <div className="sp-phead"><h1 className="sp-display">{L("رستوران", "المطعم", "Restaurant")}</h1>{cartCount > 0 && <button className="sp-back" onClick={() => setCartOpen(true)} data-testid="button-open-cart" aria-label={t.basket} style={{ marginInlineStart: "auto", width: 42, position: "relative" }}><ShoppingBag size={18} /><b style={{ position: "absolute", top: -6, insetInlineEnd: -6, background: "var(--brass)", color: "var(--pine-950)", borderRadius: 999, fontSize: 10.5, fontWeight: 800, minWidth: 19, height: 19, display: "grid", placeItems: "center" }}>{localDigits(String(cartCount), lang)}</b></button>}</div>
-        <div className="sp-cats">
-          {cats.map(c => <button className={selectedCategory === c.id ? "active" : ""} key={c.id} onClick={() => setCategory(c.id)} data-testid={`category-${c.id}`}>{(lang === "fa" ? c.name.fa : lang === "ar" ? c.name.ar : c.name.en).replace(/^DEMO\s*[·•]\s*/i, "")}</button>)}
+        <p className="sp-lead">{L("پیش‌سفارش وعده‌ها · سرو در رستوران هتل", "الحجز المسبق للوجبات · التقديم في مطعم الفندق", "Pre-order your meals · Served at the hotel restaurant")}</p>
+        <div className="sp-meals">
+          {meals.map(m => <button key={m.key} className={`sp-meal ${m.key === mealKey ? "is-picked" : ""} ${m.open ? "" : "is-closed"}`} disabled={!m.open} onClick={() => { setMealKey(m.key); setCategory("") }} data-testid={`meal-${m.key}`}>
+            <span className="sp-meal-top"><b>{lang === "fa" ? m.fa : lang === "ar" ? m.ar : m.en}</b><small>{m.tomorrow ? L("فردا", "غداً", "Tomorrow") : L("امروز", "اليوم", "Today")} · {localDigits(hhmm(m.serve), lang)}</small></span>
+            <span className="sp-meal-state">{m.open ? `${L("مهلت ثبت", "آخر موعد", "Order by")} ${localDigits(hhmm(m.deadline), lang)}` : L("مهلت ثبت تمام شده", "انتهت مدة الحجز", "Ordering closed")}</span>
+          </button>)}
         </div>
-        {menu.data?.categories.length === 0 || !products.some(p => p.categoryId === selectedCategory) ? <Empty message={t.empty} /> :
+        <div className="sp-cats">
+          {mealCats.map(c => <button className={selectedCategory === c.id ? "active" : ""} key={c.id} onClick={() => setCategory(c.id)} data-testid={`category-${c.id}`}>{(lang === "fa" ? c.name.fa : lang === "ar" ? c.name.ar : c.name.en).replace(/^DEMO\s*[·•]\s*/i, "")}</button>)}
+        </div>
+        {mealCats.length === 0 || !mealProducts.some(p => p.categoryId === selectedCategory) ? <Empty message={t.empty} /> :
           <div className="sp-rows">
-            {products.filter(p => p.categoryId === selectedCategory).map(p => <button className={`sp-row ${p.available ? "" : "is-off"}`} key={p.id} onClick={() => p.available && setSheetProduct(p.id)} data-testid={`card-product-${p.id}`}>
+            {mealProducts.filter(p => p.categoryId === selectedCategory).map(p => <button className={`sp-row ${p.available ? "" : "is-off"}`} key={p.id} onClick={() => p.available && setSheetProduct(p.id)} data-testid={`card-product-${p.id}`}>
               <span className="sp-row-thumb">{p.imageUrl ? <img src={storageSrc(p.imageUrl)} alt={keyName(p)} loading="lazy" /> : <span className={`food-art`}><span className="food-plate" /></span>}</span>
               <span className="sp-row-info">
                 <b>{keyName(p)}</b>
@@ -266,12 +313,13 @@ function Guest() {
 
       {/* TRACK */}
       {section === "track" && <motion.section className="sp-page" key="track" {...pageMotion}>
-        {!submitted ? <Empty message={L("هنوز سفارشی ثبت نکرده‌اید. از رستوران شروع کنید.", "لم تطلب شيئاً بعد. ابدأ من المطعم.", "You haven't ordered yet. Start from the restaurant.")} /> :
+        {!submitted ? <Empty message={L("هنوز پیش‌سفارشی ثبت نکرده‌اید. از رستوران شروع کنید.", "لم تحجز وجبة بعد. ابدأ من المطعم.", "No pre-order yet. Start from the restaurant.")} /> :
           track.isLoading ? <div className="skeleton sk-line" /> :
             track.isError ? <ErrorInline message={errText(track.error)} retry={() => track.refetch()} /> : <>
               <div className="sp-phead"><h1 className="sp-display">{guestStatusLine(track.data?.status)}</h1></div>
               <p className="sp-trk-id">#{submitted.id.slice(-6).toUpperCase()}</p>
-              {track.data && !["delivered", "cancelled"].includes(track.data.status) && <p className="sp-eta"><Clock3 size={14} />{L("تخمین آشپزخانه · حدود ۱۸ دقیقه", "تقدير المطبخ · نحو ١٨ دقيقة", "Estimated by the kitchen · about 18 min")}</p>}
+              {submitted.meal ? <p className="sp-eta"><Utensils size={14} />{mealServeLine(submitted)}</p>
+                : track.data && !["delivered", "cancelled"].includes(track.data.status) && <p className="sp-eta"><Clock3 size={14} />{L("تخمین آشپزخانه · حدود ۱۸ دقیقه", "تقدير المطبخ · نحو ١٨ دقيقة", "Estimated by the kitchen · about 18 min")}</p>}
               <ol className="sp-steps">
                 {orderFlow.map((s2, i) => {
                   const current = track.data?.status === "cancelled" ? -1 : orderFlow.indexOf((track.data?.status || "new") as (typeof orderFlow)[number]);
@@ -281,7 +329,7 @@ function Guest() {
               </ol>
               {track.data?.status === "cancelled" && <p className="sp-trk-cancel-note">{L("برای اطلاعات بیشتر با پذیرش تماس بگیرید.", "اتصل بالاستقبال لمزيد من المعلومات.", "Contact reception for details.")}</p>}
               <div className="sp-trk-total"><span>{t.total}</span><b>{money(track.data?.totalCents || 0, lang)}</b></div>
-              <Button kind="quiet" className="sp-trk-again" testId="button-order-again" onClick={() => go("menu")}>{L("سفارش دیگر", "اطلب مرة أخرى", "Order something else")}</Button>
+              <Button kind="quiet" className="sp-trk-again" testId="button-order-again" onClick={() => go("menu")}>{L("پیش‌سفارش دیگر", "حجز آخر", "Pre-order something else")}</Button>
             </>}
       </motion.section>}
 
@@ -298,7 +346,7 @@ function Guest() {
         </div>
         <dl className="sp-facts">
           <div><dt>{L("اتاق", "الغرفة", "Room")}</dt><dd>{roomNo}</dd></div>
-          <div><dt>{L("سرویس غذا", "خدمة الطعام", "Dining")}</dt><dd>07:00 — 23:30</dd></div>
+          <div><dt>{L("وعده‌های رستوران", "وجبات المطعم", "Restaurant meals")}</dt><dd>{L("صبحانه · ناهار · شام", "الفطور · الغداء · العشاء", "Breakfast · Lunch · Dinner")}</dd></div>
           <div><dt>{L("پذیرش", "الاستقبال", "Reception")}</dt><dd>{L("۲۴ ساعته", "٢٤ ساعة", "24 / 7")}</dd></div>
         </dl>
       </motion.section>}
@@ -328,14 +376,14 @@ function Guest() {
 
     {/* cart dock */}
     {cartCount > 0 && !cartOpen && <button className="sp-dock" onClick={() => setCartOpen(true)} data-testid="button-open-cart-dock">
-      <span>{L("مشاهده سفارش", "عرض الطلب", "View order")} · {localDigits(String(cartCount), lang)}</span>
+      <span>{L("مشاهده پیش‌سفارش", "عرض الحجز", "View pre-order")} · {localDigits(String(cartCount), lang)}</span>
       <b>{money(total, lang)}</b>
     </button>}
 
     {/* cart sheet */}
     {cartOpen && <div className="sp-scrim" onClick={() => setCartOpen(false)}>
       <div className="sp-sheet" role="dialog" aria-modal="true" onClick={e => e.stopPropagation()}>
-        <div className="sp-cart-head"><h2 className="sp-display">{L("سفارش شما", "طلبك", "Your order")}</h2><small>{L("اتاق", "غرفة", "Room")} {roomNo}</small></div>
+        <div className="sp-cart-head"><h2 className="sp-display">{L("پیش‌سفارش", "الحجز المسبق", "Pre-order")} · {mealName(mealKey)}</h2><small>{meal.tomorrow ? L("فردا", "غداً", "Tomorrow") : L("امروز", "اليوم", "Today")} · {localDigits(hhmm(meal.serve), lang)}</small></div>
         <ul className="sp-cart-lines">
           {cartProducts.map(p => <li key={p.id}>
             <span className="nm">{localDigits(String(cart[p.id]), lang)} × {keyName(p)}</span>
@@ -344,8 +392,8 @@ function Guest() {
           </li>)}
         </ul>
         <div className="sp-cart-total"><span>{t.total}</span><b>{money(total, lang)}</b></div>
-        <p className="sp-cart-hint">{L("مبلغ به حساب اتاق شما اضافه می‌شود.", "يُضاف المبلغ إلى حساب غرفتك.", "Charged to your room. You can track it live.")}</p>
-        <Button className="sp-cart-cta" testId="button-submit-order" disabled={place.isPending} onClick={submitOrder}>{place.isPending ? t.loading : L("ثبت سفارش", "تأكيد الطلب", "Place order")}</Button>
+        <p className="sp-cart-hint">{L("سفارش شما در رستوران هتل سرو می‌شود؛ چیزی به اتاق ارسال نمی‌شود.", "يُقدَّم طلبك في مطعم الفندق؛ لا يوجد توصيل للغرفة.", "Served at the hotel restaurant — nothing is delivered to the room.")}<br />{L("مبلغ به حساب اتاق شما اضافه می‌شود.", "يُضاف المبلغ إلى حساب غرفتك.", "Charged to your room.")}</p>
+        <Button className="sp-cart-cta" testId="button-submit-order" disabled={place.isPending} onClick={submitOrder}>{place.isPending ? t.loading : L("ثبت پیش‌سفارش", "تأكيد الحجز", "Confirm pre-order")}</Button>
       </div>
     </div>}
 
