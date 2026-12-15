@@ -6,18 +6,16 @@ import { shadcn } from "@clerk/themes";
 import { Route, Switch, Link, Router as WouterRouter, useLocation } from "wouter";
 import * as API from "@workspace/api-client-react";
 import type { MenuProduct, MenuCategory, HotelRoom } from "@workspace/api-client-react";
-import { Activity, ArrowDownLeft, ArrowLeft, ArrowRight, BedDouble, Check, ChefHat, ChevronDown, CircleHelp, Clock3, Coffee, ConciergeBell, DoorOpen, Globe2, Heart, Home as HomeIcon, Hotel, ImagePlus, LogOut, Menu as MenuIcon, MessageSquareText, Minus, PackageCheck, Plus, RefreshCw, Search, Send, Settings, ShieldCheck, ShoppingBag, Sparkles, Star, TicketCheck, Utensils, X } from "lucide-react";
+import { Activity, Home as HomeIcon, ArrowDownLeft, ArrowLeft, ArrowRight, BedDouble, Check, Clock3, Coffee, ConciergeBell, DoorOpen, Globe2, Hotel, LogOut, Menu as MenuIcon, MessageSquareText, Minus, PackageCheck, Plus, RefreshCw, Search, Send, Settings, ShieldCheck, ShoppingBag, Sparkles, Star, TicketCheck, Utensils, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 
-// Cinematic page transition: soft rise with a spring settle.
+// Calm page entrance for the Emerald design: a short, quiet rise.
 const pageMotion = {
-  initial: { opacity: 0, y: 28, scale: 0.985 },
-  animate: { opacity: 1, y: 0, scale: 1 },
-  exit: { opacity: 0, y: -18, scale: 0.985 },
-  transition: { duration: 0.42, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] },
+  initial: { opacity: 0, y: 18 },
+  animate: { opacity: 1, y: 0 },
+  transition: { duration: 0.38, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] },
 };
-const Aurora = () => <div className="aurora" aria-hidden="true"><i/><i/><i/></div>;
 
 // Toast bus: admin mutations report errors politely instead of window.alert().
 type ToastMsg = { id: number; text: string; tone: "error" | "success" };
@@ -53,7 +51,7 @@ const dir = (lang: Lang) => lang === "en" ? "ltr" : "rtl";
 const tr = (x: { fa: string; en: string; ar: string } | undefined, lang: Lang) => x?.[lang] || "";
 const money = (cents: number, lang: Lang) => {
   const toman = Math.round((cents || 0) / 100);
-  return `${new Intl.NumberFormat(lang === "fa" ? "fa-IR" : lang === "ar" ? "ar" : "en").format(toman)} ${lang === "en" ? "Toman" : lang === "fa" ? "تومان" : "تومان"}`;
+  return `${new Intl.NumberFormat(lang === "fa" ? "fa-IR" : lang === "ar" ? "ar" : "en").format(toman)} ${lang === "en" ? "Toman" : "تومان"}`;
 };
 const hotelImg = (name: string) => `${import.meta.env.BASE_URL}hotel/${name}.jpg`;
 const storageSrc = (value?: string | null) => {
@@ -67,269 +65,294 @@ const storageSrc = (value?: string | null) => {
 const localDigits = (v: string, lang: Lang) => lang === "en" ? v : v.replace(/[0-9]/g, d => "۰۱۲۳۴۵۶۷۸۹"[Number(d)]);
 const errText = (e: unknown) => (e as { message?: string })?.message || "Something went wrong. Please try again.";
 
-function Button({ children, onClick, kind="primary", disabled=false, testId, type="button" }: { children: React.ReactNode; onClick?: () => void; kind?: "primary"|"soft"|"quiet"|"danger"; disabled?: boolean; testId: string; type?: "button"|"submit" }) {
-  return <button type={type} data-testid={testId} disabled={disabled} onClick={onClick} className={`btn btn-${kind}`} >{children}</button>;
+function Button({ children, onClick, kind = "primary", disabled = false, testId, type = "button", className = "" }: { children: React.ReactNode; onClick?: () => void; kind?: "primary" | "gold" | "soft" | "quiet" | "danger"; disabled?: boolean; testId: string; type?: "button" | "submit"; className?: string }) {
+  return <button type={type} data-testid={testId} disabled={disabled} onClick={onClick} className={`sp-btn sp-btn-${kind} ${className}`}>{children}</button>;
 }
-function Input({ label, value, onChange, placeholder, type="text", testId, required=false, dirValue }: {label:string;value:string|number;onChange:(v:string)=>void;placeholder?:string;type?:string;testId:string;required?:boolean;dirValue?:string}) {
-  return <label className="field"><span>{label}</span><input data-testid={testId} type={type} value={value} required={required} placeholder={placeholder} dir={dirValue} onChange={e=>onChange(e.target.value)} /></label>;
+function Input({ label, value, onChange, placeholder, type = "text", testId, required = false, dirValue }: { label: string; value: string | number; onChange: (v: string) => void; placeholder?: string; type?: string; testId: string; required?: boolean; dirValue?: string }) {
+  return <label className="field"><span>{label}</span><input data-testid={testId} type={type} value={value} required={required} placeholder={placeholder} dir={dirValue} onChange={e => onChange(e.target.value)} /></label>;
 }
-function LanguagePicker({ lang, setLang }: {lang:Lang;setLang:(l:Lang)=>void}) {
-  return <div className="lang-picker" data-testid="language-picker"><Globe2 size={15}/>{(["fa","en","ar"] as Lang[]).map(l=><button key={l} onClick={()=>setLang(l)} aria-pressed={lang===l} data-testid={`language-${l}`}>{l.toUpperCase()}</button>)}</div>;
+function LanguagePicker({ lang, setLang, variant = "guest" }: { lang: Lang; setLang: (l: Lang) => void; variant?: "guest" | "admin" }) {
+  return <div className={variant === "admin" ? "ad-lang" : "sp-lang"} data-testid="language-picker"><Globe2 size={14} />{(["fa", "en", "ar"] as Lang[]).map(l => <button key={l} onClick={() => setLang(l)} aria-pressed={lang === l} data-testid={`language-${l}`}>{l.toUpperCase()}</button>)}</div>;
 }
+function Brand() {
+  return <div className="brand" style={{ display: "flex", alignItems: "center", gap: 11 }}><span className="sp-brand-mark"><Hotel size={17} /></span><span>Sepanta</span></div>;
+}
+function Empty({ message }: { message: string }) {
+  return <div className="ad-empty"><div className="ad-empty-mark"><Coffee size={21} /></div><p>{message}</p></div>;
+}
+function ErrorInline({ message, retry }: { message: string; retry: () => void }) {
+  return <div className="error-inline"><span>{message}</span><button onClick={retry} data-testid="button-retry"><RefreshCw size={14} />Retry</button></div>;
+}
+
+// ── GUEST ────────────────────────────────────────────────────────────────────
 function Guest() {
-  const [lang,setLang]=useState<Lang>(() => (localStorage.getItem("sepanta-language") as Lang)||"fa");
-  const setLocale=(l:Lang)=>{setLang(l);localStorage.setItem("sepanta-language",l)};
-  useEffect(()=>{document.documentElement.lang=lang;document.documentElement.dir=dir(lang)},[lang]);
-  const t=words[lang], token=new URLSearchParams(window.location.search).get("roomToken")||"";
-  const params={token};
-  const room=API.useGetGuestRoom(params,{query:{enabled:token.length>=40,queryKey:API.getGetGuestRoomQueryKey(params)}});
-  const menu=API.useGetMenu();
-  const place=API.usePlaceOrder(), service=API.useCreateServiceRequest(), feedback=API.useSubmitFeedback();
-  const [section,setSection]=useState<"home"|"menu"|"room"|"services"|"feedback"|"track">("home");
-  const [category,setCategory]=useState("");
-  const [cart,setCart]=useState<Record<string,number>>({});
-  const [submitted,setSubmitted]=useState<{token:string;id:string}|null>(()=>{try{const v=JSON.parse(sessionStorage.getItem("sepanta-active-order")||"null");return v&&typeof v.token==="string"&&v.token.length>=40&&typeof v.id==="string"?v:null}catch{return null}});
-  const [itemNotes,setItemNotes]=useState<Record<string,string>>({});
-  const [serviceType,setServiceType]=useState("housekeeping"),[details,setDetails]=useState("");
-  const [ratings,setRatings]=useState([5,5,5,5]),[comment,setComment]=useState(""),[anonymous,setAnonymous]=useState(false);
-  const [notice,setNotice]=useState("");
-  const [sheetProduct,setSheetProduct]=useState<string|null>(null);
-  const [cartOpen,setCartOpen]=useState(false);
-  const cats=menu.data?.categories||[], products=menu.data?.products||[];
-  const selectedCategory=category||cats[0]?.id||"";
-  const cartProducts=products.filter(p=>cart[p.id]>0);
-  const total=cartProducts.reduce((s,p)=>s+p.priceCents*cart[p.id],0);
-  const cartCount=cartProducts.reduce((n,p)=>n+cart[p.id],0);
-  const updateCart=(id:string,n:number)=>setCart(c=>{const v=Math.max(0,Math.min(25,n));const next={...c};if(v===0)delete next[id];else next[id]=v;return next});
-  const serviceTypes=[["housekeeping","Housekeeping","خانه‌داری","التدبير المنزلي"],["towels","Fresh towels","حوله تمیز","مناشف نظيفة"],["pillows","Extra pillows","بالش اضافه","وسائد إضافية"],["blankets","Extra blanket","پتوی اضافه","بطانية إضافية"],["cleaning","Room cleaning","نظافت اتاق","تنظيف الغرفة"],["maintenance","Maintenance","تعمیرات","الصيانة"],["custom","Something else","سایر موارد","طلب آخر"]];
-  const submitOrder=()=>{if(!token || !cartProducts.length)return;place.mutate({data:{roomToken:token,items:cartProducts.map(p=>({productId:p.id,quantity:cart[p.id],notes:itemNotes[p.id]?.trim()||null}))}},{onSuccess:o=>{const active={token:o.trackingToken,id:o.id};setSubmitted(active);sessionStorage.setItem("sepanta-active-order",JSON.stringify(active));setCart({});setItemNotes({});setCartOpen(false);setSection("track");setNotice("")},onError:e=>setNotice(errText(e))})};
-  const submitService=()=>{service.mutate({data:{roomToken:token,type:serviceType as "housekeeping",details:details||undefined}},{onSuccess:()=>{setDetails("");setNotice(lang==="fa"?"درخواست شما ثبت شد":lang==="ar"?"تم تسجيل طلبك":"Your request has been sent.")},onError:e=>setNotice(errText(e))})};
-  const submitRating=()=>feedback.mutate({data:{roomToken:token,hotelRating:ratings[0],restaurantRating:ratings[1],cleanlinessRating:ratings[2],staffRating:ratings[3],comment:comment||null,anonymous}},{onSuccess:()=>{setNotice(lang==="fa"?"ممنون از همراهی شما":lang==="ar"?"شكراً لمشاركتنا رأيك":"Thank you for sharing your thoughts.");setComment("")},onError:e=>setNotice(errText(e))});
-  const track=API.useGetGuestOrder(submitted?.token||"",{query:{enabled:!!submitted?.token,queryKey:API.getGetGuestOrderQueryKey(submitted?.token||""),refetchInterval:12000}});
-  const keyName=(p:MenuProduct)=>tr(p.name,lang).replace(/^DEMO\s*[·•]\s*/i,"");
-  const roomNo=localDigits(room.data?.label?.replace(/^DEMO · /,"").replace(/^Room\s*/i,"")||"",lang);
-  const L=(fa:string,ar:string,en:string)=>lang==="fa"?fa:lang==="ar"?ar:en;
+  const [lang, setLang] = useState<Lang>(() => (localStorage.getItem("sepanta-language") as Lang) || "fa");
+  const setLocale = (l: Lang) => { setLang(l); localStorage.setItem("sepanta-language", l); };
+  useEffect(() => { document.documentElement.lang = lang; document.documentElement.dir = dir(lang); }, [lang]);
+  const t = words[lang], token = new URLSearchParams(window.location.search).get("roomToken") || "";
+  const params = { token };
+  const room = API.useGetGuestRoom(params, { query: { enabled: token.length >= 40, queryKey: API.getGetGuestRoomQueryKey(params) } });
+  const menu = API.useGetMenu();
+  const place = API.usePlaceOrder(), service = API.useCreateServiceRequest(), feedback = API.useSubmitFeedback();
+  const [section, setSection] = useState<"home" | "menu" | "room" | "services" | "feedback" | "track">("home");
+  const [category, setCategory] = useState("");
+  const [cart, setCart] = useState<Record<string, number>>({});
+  const [submitted, setSubmitted] = useState<{ token: string; id: string } | null>(() => { try { const v = JSON.parse(sessionStorage.getItem("sepanta-active-order") || "null"); return v && typeof v.token === "string" && v.token.length >= 40 && typeof v.id === "string" ? v : null } catch { return null } });
+  const [itemNotes, setItemNotes] = useState<Record<string, string>>({});
+  const [serviceType, setServiceType] = useState("housekeeping"), [details, setDetails] = useState("");
+  const [ratings, setRatings] = useState([5, 5, 5, 5]), [comment, setComment] = useState(""), [anonymous, setAnonymous] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [sheetProduct, setSheetProduct] = useState<string | null>(null);
+  const [cartOpen, setCartOpen] = useState(false);
+  const cats = menu.data?.categories || [], products = menu.data?.products || [];
+  const selectedCategory = category || cats[0]?.id || "";
+  const cartProducts = products.filter(p => cart[p.id] > 0);
+  const total = cartProducts.reduce((s, p) => s + p.priceCents * cart[p.id], 0);
+  const cartCount = cartProducts.reduce((n, p) => n + cart[p.id], 0);
+  const updateCart = (id: string, n: number) => setCart(c => { const v = Math.max(0, Math.min(25, n)); const next = { ...c }; if (v === 0) delete next[id]; else next[id] = v; return next });
+  const serviceTypes: [string, string, string, string][] = [
+    ["housekeeping", "Housekeeping", "خانه‌داری", "التدبير المنزلي"],
+    ["towels", "Fresh towels", "حوله تمیز", "مناشف نظيفة"],
+    ["pillows", "Extra pillows", "بالش اضافه", "وسائد إضافية"],
+    ["blankets", "Extra blanket", "پتوی اضافه", "بطانية إضافية"],
+    ["cleaning", "Room cleaning", "نظافت اتاق", "تنظيف الغرفة"],
+    ["maintenance", "Maintenance", "تعمیرات", "الصيانة"],
+    ["custom", "Something else", "سایر موارد", "طلب آخر"],
+  ];
+  const submitOrder = () => { if (!token || !cartProducts.length) return; place.mutate({ data: { roomToken: token, items: cartProducts.map(p => ({ productId: p.id, quantity: cart[p.id], notes: itemNotes[p.id]?.trim() || null })) } }, { onSuccess: o => { const active = { token: o.trackingToken, id: o.id }; setSubmitted(active); sessionStorage.setItem("sepanta-active-order", JSON.stringify(active)); setCart({}); setItemNotes({}); setCartOpen(false); setSection("track"); setNotice("") }, onError: e => setNotice(errText(e)) }) };
+  const submitService = () => { service.mutate({ data: { roomToken: token, type: serviceType as "housekeeping", details: details || undefined } }, { onSuccess: () => { setDetails(""); setNotice(lang === "fa" ? "درخواست شما ثبت شد" : lang === "ar" ? "تم تسجيل طلبك" : "Your request has been sent.") }, onError: e => setNotice(errText(e)) }) };
+  const submitRating = () => feedback.mutate({ data: { roomToken: token, hotelRating: ratings[0], restaurantRating: ratings[1], cleanlinessRating: ratings[2], staffRating: ratings[3], comment: comment || null, anonymous } }, { onSuccess: () => { setNotice(lang === "fa" ? "ممنون از همراهی شما" : lang === "ar" ? "شكراً لمشاركتنا رأيك" : "Thank you for sharing your thoughts."); setComment("") }, onError: e => setNotice(errText(e)) });
+  const track = API.useGetGuestOrder(submitted?.token || "", { query: { enabled: !!submitted?.token, queryKey: API.getGetGuestOrderQueryKey(submitted?.token || ""), refetchInterval: 12000 } });
+  const keyName = (p: MenuProduct) => tr(p.name, lang).replace(/^DEMO\s*[·•]\s*/i, "");
+  const roomNo = localDigits(room.data?.label?.replace(/^DEMO · /, "").replace(/^Room\s*/i, "") || "", lang);
+  const L = (fa: string, ar: string, en: string) => lang === "fa" ? fa : lang === "ar" ? ar : en;
+  const orderFlow = ["new", "accepted", "preparing", "ready", "delivered"] as const;
+  const stepNames: Record<string, string> = { new: L("ثبت شد", "تم الاستلام", "Received"), accepted: L("تأیید شد", "مؤكد", "Accepted"), preparing: L("در حال آماده‌سازی", "قيد التحضير", "Preparing"), ready: L("آماده", "جاهز", "Ready"), delivered: L("تحویل شد", "تم التسليم", "Delivered") };
+  const guestStatusLine = (status?: string) => status === "cancelled" ? L("این سفارش لغو شد.", "تم إلغاء هذا الطلب.", "This order was cancelled.")
+    : status === "delivered" ? L("نوش جان!", "بالهناء والشفاء!", "Delivered. Enjoy!")
+    : status === "ready" ? L("سفارش شما آماده است.", "طلبك جاهز.", "Your order is ready.")
+    : status === "preparing" ? L("در حال آماده‌سازی است.", "يجري تحضير طلبك.", "Being prepared right now.")
+    : L("سفارش شما ثبت شد.", "تم استلام طلبك.", "We have your order.");
 
-  if(token.length<40)return <div className="guest-wrap" dir={dir(lang)}><Aurora/><header className="guest-top"><Brand/><LanguagePicker lang={lang} setLang={setLocale}/></header><main className="guest-error"><div className="error-mark"><DoorOpen size={26}/></div><p className="error-eyebrow">SEPANTA HOTEL</p><h1>{t.welcome}</h1><p>{t.unavailable}</p><small>{L("برای شروع، کد QR اتاق را اسکن کنید.","امسح رمز QR الموجود في غرفتك للبدء.","Scan the room QR code to get started.")}</small></main></div>;
-  if(room.isLoading||menu.isLoading)return <div className="guest-wrap" dir={dir(lang)}><Aurora/><header className="guest-top"><Brand/><LanguagePicker lang={lang} setLang={setLocale}/></header><div className="skeleton-page"><div className="skeleton sk-hero"/><div className="skeleton sk-line"/><div className="skeleton sk-line short"/><div className="skeleton-grid"><div className="skeleton"/><div className="skeleton"/></div></div></div>;
-  if(room.isError||menu.isError)return <div className="guest-wrap" dir={dir(lang)}><Aurora/><header className="guest-top"><Brand/><LanguagePicker lang={lang} setLang={setLocale}/></header><div className="guest-error"><p>{errText(room.error||menu.error)}</p><Button testId="button-retry-guest" onClick={()=>{room.refetch();menu.refetch()}}>{t.tryAgain}</Button></div></div>;
+  if (token.length < 40) return <div className="sp-app" dir={dir(lang)}><header className="sp-topbar"><Brand /><LanguagePicker lang={lang} setLang={setLocale} /></header><div className="sp-err"><div className="sp-err-mark"><DoorOpen size={24} /></div><p className="eyebrow">SEPANTA HOTEL</p><h1 className="sp-display">{t.welcome}</h1><p>{t.unavailable}</p><small>{L("برای شروع، کد QR اتاق را اسکن کنید.", "امسح رمز QR الموجود في غرفتك للبدء.", "Scan the room QR code to get started.")}</small></div></div>;
+  if (room.isLoading || menu.isLoading) return <div className="sp-app" dir={dir(lang)}><header className="sp-topbar"><Brand /><LanguagePicker lang={lang} setLang={setLocale} /></header><div className="sp-main"><div className="sp-skel"><div className="skeleton sk-hero" /><div className="skeleton sk-line" /><div className="skeleton sk-line short" /><div className="sk-grid"><div className="skeleton" /><div className="skeleton" /></div></div></div></div>;
+  if (room.isError || menu.isError) return <div className="sp-app" dir={dir(lang)}><header className="sp-topbar"><Brand /><LanguagePicker lang={lang} setLang={setLocale} /></header><div className="sp-err"><p>{errText(room.error || menu.error)}</p><Button testId="button-retry-guest" onClick={() => { room.refetch(); menu.refetch() }}>{t.tryAgain}</Button></div></div>;
 
-  const sp=sheetProduct?products.find(p=>p.id===sheetProduct):null;
+  const sp = sheetProduct ? products.find(p => p.id === sheetProduct) : null;
+  const tabs: [GuestSection, React.ReactNode, string][] = [
+    ["home", <HomeIcon size={19} key="i" />, L("خانه", "الرئيسية", "Home")],
+    ["menu", <Utensils size={19} key="i" />, L("رستوران", "المطعم", "Dining")],
+    ["services", <ConciergeBell size={19} key="i" />, L("خدمات", "الخدمات", "Service")],
+    ["feedback", <Star size={19} key="i" />, L("نظر شما", "تقييمك", "Rate")],
+    ["track", <PackageCheck size={19} key="i" />, L("پیگیری", "التتبع", "Track")],
+  ];
 
-  return <div className="guest-wrap gw" dir={dir(lang)} data-testid="guest-experience">
-    <Aurora/>
-    <header className="gw-top">
-      <div className="gw-brand">
-        <b>Sepanta</b>
-        <small>{L("اتاق","غرفة","Room")} {roomNo}</small>
+  return <div className="sp-app gw" dir={dir(lang)} data-testid="guest-experience">
+    <header className="sp-topbar">
+      <div className="sp-brand">
+        <span className="sp-brand-mark"><Hotel size={18} /></span>
+        <div>
+          <div className="sp-brand-name">Sepanta</div>
+          <span className="sp-brand-room">{L("اتاق", "غرفة", "ROOM")} {roomNo}</span>
+        </div>
       </div>
-      <LanguagePicker lang={lang} setLang={setLocale}/>
+      <LanguagePicker lang={lang} setLang={setLocale} />
     </header>
 
-    <main className="gw-main">
-      {notice&&<div className={`gw-notice ${/error|خطا|تعذر|429|too many/i.test(notice)?"is-error":""}`} role="status" data-testid="status-guest-notice"><span>{notice}</span><button onClick={()=>setNotice("")} aria-label="Dismiss"><X size={15}/></button></div>}
+    <main className="sp-main">
+      {notice && <div className={`sp-notice ${/error|خطا|تعذر|429|too many/i.test(notice) ? "is-error" : ""}`} role="status" data-testid="status-guest-notice"><span>{notice}</span><button onClick={() => setNotice("")} aria-label="Dismiss"><X size={15} /></button></div>}
 
-      <AnimatePresence mode="wait" initial={false}>
+      {/* HOME */}
+      {section === "home" && <motion.section className="sp-page" key="home" {...pageMotion}>
+        <div className="sp-hello">
+          <p className="eyebrow">SEPANTA HOTEL</p>
+          <h1 className="sp-display">{L("عصر بخیر، خوش آمدید", "أهلاً بك في سبنتا", "Good evening, welcome home")}</h1>
+          <p>{L("خدماتی با سلیقه، از اتاق شما.", "خدمة راقية تبدأ من غرفتك.", "Thoughtful service, right from your room.")}</p>
+        </div>
+        {submitted && <button className="sp-active" onClick={() => setSection("track")} data-testid="home-active-order">
+          <span className="sp-active-l"><b><PackageCheck size={16} />{L("سفارش فعال", "طلب نشط", "Active order")} · #{submitted.id.slice(-6).toUpperCase()}</b><small>{track.data ? guestStatusLine(track.data.status) : t.track}</small></span>
+          <span className="sp-active-r">{L("مشاهده", "عرض", "View")}<ArrowLeft size={15} className="flip-x" /></span>
+        </button>}
+        <button className="sp-banner" onClick={() => setSection("menu")} data-testid="home-food">
+          <img src={hotelImg("facade")} alt={L("نمای هتل سپنتا", "واجهة فندق سبنتا", "Sepanta Hotel")} fetchPriority="high" width={721} height={1120} />
+          <span className="sp-banner-caption">
+            <span><b>{L("رستوران", "المطعم", "Restaurant")}</b><small>{L("تا ساعت ۲۳:۳۰ · تحویل در اتاق", "حتى ٢٣:٣٠ · توصيل للغرفة", "Open until 23:30 · Delivered to your room")}</small></span>
+            <span className="sp-banner-go"><ArrowLeft size={17} className="flip-x" /></span>
+          </span>
+        </button>
+        <div className="sp-tiles">
+          <button className="sp-tile" onClick={() => setSection("room")} data-testid="home-room"><BedDouble size={20} /><b>{L("اتاق شما", "غرفتك", "Your room")}</b><small>{L("امکانات و اطلاعات اتاق", "تفاصيل الغرفة", "Details & amenities")}</small></button>
+          <button className="sp-tile" onClick={() => setSection("services")} data-testid="home-services"><ConciergeBell size={20} /><b>{L("خدمات اتاق", "خدمات الغرفة", "Room service")}</b><small>{L("حوله، بالش، نظافت و…", "مناشف، وسائد، تنظيف…", "Towels, pillows, cleaning…")}</small></button>
+          <button className="sp-tile" onClick={() => setSection("feedback")} data-testid="home-feedback"><Star size={20} /><b>{L("نظر شما", "تقييمك", "Feedback")}</b><small>{L("اقامتتان را امتیاز دهید", "قيّم إقامتك", "Rate your stay")}</small></button>
+          <button className={`sp-tile ${submitted ? "" : "is-disabled"}`} onClick={() => submitted && setSection("track")} data-testid="home-track" disabled={!submitted} style={submitted ? undefined : { opacity: .45, cursor: "default" }}><PackageCheck size={20} /><b>{L("پیگیری سفارش", "تتبع الطلب", "Track order")}</b><small>{submitted ? L("سفارش شما در جریان است", "طلبك قيد التنفيذ", "Your order is on its way") : L("هنوز سفارشی ثبت نشده", "لا يوجد طلب بعد", "No active order yet")}</small></button>
+        </div>
+        <div className="sp-strip">
+          <div><b>07:00 — 23:30</b><small>{L("سرویس غذا", "خدمة الطعام", "Room dining")}</small></div>
+          <div><b>{L("۲۴ ساعته", "٢٤ ساعة", "24 / 7")}</b><small>{L("پذیرش", "الاستقبال", "Reception")}</small></div>
+        </div>
+      </motion.section>}
 
-      {/* ── HOME / HUB ─────────────────────────────────────────────── */}
-      {section==="home"&&<motion.section className="hub-scene" key="home" {...pageMotion}>
-        <section className="hub-card">
-          <figure className="hub-photo">
-            <img src={hotelImg("facade")} alt={L("نمای هتل سپنتا","واجهة فندق سبنتا","Sepanta Hotel entrance")} fetchPriority="high" width={721} height={1120}/>
-          </figure>
-          <div className="hub-body">
-            <h1 className="hub-title">{L("سپنتا","سبنتا","Sepanta")}</h1>
-            <p className="hub-sub">{L("عصر بخیر، خوش آمدید","أهلاً بك","Good evening, welcome home")}</p>
-          </div>
-          <div className="hub-actions">
-            <button className="hub-restaurant" onClick={()=>setSection("menu")} data-testid="home-food">
-              <span className="hub-restaurant-copy">
-                <Utensils size={18}/>
-                <b>{L("رستوران","المطعم","Restaurant")}</b>
-                <small>{L("تا ساعت ۲۳:۳۰ · تحویل در اتاق","حتى ٢٣:٣٠ · توصيل للغرفة","Open until 23:30 · Delivered to room")}</small>
+      {/* MENU */}
+      {section === "menu" && <motion.section className="sp-page" key="menu" {...pageMotion}>
+        <div className="sp-phead"><h1 className="sp-display">{L("رستوران", "المطعم", "Restaurant")}</h1>{cartCount > 0 && <button className="sp-back" onClick={() => setCartOpen(true)} data-testid="button-open-cart" aria-label={t.basket} style={{ marginInlineStart: "auto", width: 42, position: "relative" }}><ShoppingBag size={18} /><b style={{ position: "absolute", top: -6, insetInlineEnd: -6, background: "var(--brass)", color: "var(--pine-950)", borderRadius: 999, fontSize: 10.5, fontWeight: 800, minWidth: 19, height: 19, display: "grid", placeItems: "center" }}>{localDigits(String(cartCount), lang)}</b></button>}</div>
+        <div className="sp-cats">
+          {cats.map(c => <button className={selectedCategory === c.id ? "active" : ""} key={c.id} onClick={() => setCategory(c.id)} data-testid={`category-${c.id}`}>{(lang === "fa" ? c.name.fa : lang === "ar" ? c.name.ar : c.name.en).replace(/^DEMO\s*[·•]\s*/i, "")}</button>)}
+        </div>
+        {menu.data?.categories.length === 0 || !products.some(p => p.categoryId === selectedCategory) ? <Empty message={t.empty} /> :
+          <div className="sp-rows">
+            {products.filter(p => p.categoryId === selectedCategory).map(p => <button className={`sp-row ${p.available ? "" : "is-off"}`} key={p.id} onClick={() => p.available && setSheetProduct(p.id)} data-testid={`card-product-${p.id}`}>
+              <span className="sp-row-thumb">{p.imageUrl ? <img src={storageSrc(p.imageUrl)} alt={keyName(p)} loading="lazy" /> : <span className={`food-art`}><span className="food-plate" /></span>}</span>
+              <span className="sp-row-info">
+                <b>{keyName(p)}</b>
+                <small>{tr(p.description, lang)}</small>
+                <span className="sp-row-price">{money(p.priceCents, lang)}</span>
               </span>
-              <ArrowLeft size={18} className="dir-flip"/>
-            </button>
-            <div className="hub-grid">
-              <button onClick={()=>setSection("room")} data-testid="home-room"><BedDouble size={20}/><b>{L("اتاق","الغرفة","Your room")}</b></button>
-              <button onClick={()=>setSection("services")} data-testid="home-services"><ConciergeBell size={20}/><b>{L("خدمات اتاق","خدمات الغرفة","Room service")}</b></button>
-              <button onClick={()=>setSection("feedback")} data-testid="home-feedback"><Star size={20}/><b>{L("نظر شما","تقييمك","Feedback")}</b></button>
-              <button onClick={()=>setSection("track")} data-testid="home-track" disabled={!submitted} className={submitted?"":"is-disabled"}><PackageCheck size={20}/><b>{L("پیگیری","التتبع","Tracking")}</b></button>
-            </div>
-            {submitted&&<button className="hub-inline" onClick={()=>setSection("track")} data-testid="home-track-inline"><PackageCheck size={17}/><span>{L("پیگیری سفارش","تتبع الطلب","Track your order")}</span><ArrowLeft size={15} className="dir-flip"/></button>}
-          </div>
-        </section>
+              <span className="sp-row-side">
+                {p.available
+                  ? cart[p.id]
+                    ? <span className="sp-qty on-ivory" onClick={e => e.stopPropagation()}><button onClick={() => updateCart(p.id, cart[p.id] - 1)} aria-label="Decrease" data-testid={`button-decrease-${p.id}`}><Minus size={15} /></button><b>{localDigits(String(cart[p.id]), lang)}</b><button onClick={() => updateCart(p.id, cart[p.id] + 1)} aria-label="Increase" data-testid={`button-increase-${p.id}`}><Plus size={15} /></button></span>
+                    : <span className="sp-add" aria-hidden="true"><Plus size={17} /></span>
+                  : <span className="sp-soldout">{L("ناموجود", "غير متوفر", "SOLD OUT")}</span>}
+              </span>
+            </button>)}
+          </div>}
       </motion.section>}
 
-      {/* ── MENU ───────────────────────────────────────────────────── */}
-      {section==="menu"&&<motion.section className="eat" key="menu" {...pageMotion}>
-        <div className="eat-head">
-          <button className="eat-back" onClick={()=>setSection("home")} aria-label={L("بازگشت","رجوع","Back")}><ArrowLeft size={18} className="dir-flip"/></button>
-          <h1 className="sp-display">{L("رستوران","المطعم","Restaurant")}</h1>
-          {cartCount>0&&<button className="eat-cartbtn" onClick={()=>setCartOpen(true)} data-testid="button-open-cart" aria-label={t.basket}><ShoppingBag size={19}/><span>{localDigits(String(cartCount),lang)}</span></button>}
-        </div>
-        <div className="cat-rail">
-          {cats.map(c=><button className={selectedCategory===c.id?"active":""} key={c.id} onClick={()=>setCategory(c.id)} data-testid={`category-${c.id}`}>{(lang==="fa"?c.name.fa:lang==="ar"?c.name.ar:c.name.en).replace(/^DEMO\s*[·•]\s*/i,"")}</button>)}
-        </div>
-        {menu.data?.categories.length===0?<Empty message={t.empty}/>:
-        <div className="eat-list">
-          {products.filter(p=>p.categoryId===selectedCategory).map((p)=><button className={`eat-card ${p.available?"":"is-off"}`} key={p.id} onClick={()=>p.available&&setSheetProduct(p.id)} data-testid={`card-product-${p.id}`}>
-            <span className="eat-thumb">{p.imageUrl?<img src={storageSrc(p.imageUrl)} alt={keyName(p)} loading="lazy"/>:<span className={`food-art food-art-${p.id.length%4}`}><span className="food-plate"/></span>}</span>
-            <span className="eat-info">
-              <b>{keyName(p)}</b>
-              <small>{tr(p.description,lang)}</small>
-              <span className="eat-price">{money(p.priceCents,lang)}</span>
-            </span>
-            {p.available
-              ? cart[p.id]
-                ? <span className="eat-stepper" onClick={e=>e.stopPropagation()}><button onClick={()=>updateCart(p.id,cart[p.id]-1)} aria-label="Decrease" data-testid={`button-decrease-${p.id}`}><Minus size={15}/></button><b>{localDigits(String(cart[p.id]),lang)}</b><button onClick={()=>updateCart(p.id,cart[p.id]+1)} aria-label="Increase" data-testid={`button-increase-${p.id}`}><Plus size={15}/></button></span>
-                : <span className="eat-add" aria-hidden="true"><Plus size={17}/></span>
-              : <span className="eat-soldout">{L("ناموجود","غير متوفر","Sold out")}</span>}
-          </button>)}
-        </div>}
-        {!products.some(p=>p.categoryId===selectedCategory)&&<Empty message={t.empty}/>}
-      </motion.section>}
-
-      {/* ── SERVICES ───────────────────────────────────────────────── */}
-      {section==="services"&&<motion.section className="svc" key="services" {...pageMotion}>
-        <div className="eat-head">
-          <button className="eat-back" onClick={()=>setSection("home")} aria-label={L("بازگشت","رجوع","Back")}><ArrowLeft size={18} className="dir-flip"/></button>
-          <h1 className="sp-display">{L("خدمات اتاق","خدمات الغرفة","Room service")}</h1>
-        </div>
-        <p className="svc-lead">{L("انتخاب کنید؛ تیم ما در اسرع وقت می‌رسد.","اختر ما تحتاجه وسيصل فريقنا قريباً.","Select what you need. We'll bring it to your room.")}</p>
-        <div className="svc-grid">
-          {serviceTypes.map(([value,en,fa,ar])=><button key={value} className={serviceType===value?"is-picked":""} onClick={()=>setServiceType(value)} data-testid={`service-${value}`}>
-            <span className="svc-icon">{value==="housekeeping"?<Sparkles size={20}/>:value==="towels"?<PackageCheck size={20}/>:value==="pillows"?<BedDouble size={20}/>:value==="blankets"?<Heart size={20}/>:value==="cleaning"?<Sparkles size={20}/>:value==="maintenance"?<Settings size={20}/>:<ConciergeBell size={20}/>}</span>
-            <b>{lang==="fa"?fa:lang==="ar"?ar:en}</b>
-            {serviceType===value&&<i><Check size={12}/></i>}
+      {/* SERVICES */}
+      {section === "services" && <motion.section className="sp-page" key="services" {...pageMotion}>
+        <div className="sp-phead"><h1 className="sp-display">{L("خدمات اتاق", "خدمات الغرفة", "Room service")}</h1></div>
+        <p className="sp-lead">{L("انتخاب کنید؛ تیم ما در اسرع وقت می‌رسد.", "اختر ما تحتاجه وسيصل فريقنا قريباً.", "Select what you need. We'll bring it to your room.")}</p>
+        <div className="sp-opts">
+          {serviceTypes.map(([value, en, fa, ar]) => <button key={value} className={`sp-opt ${serviceType === value ? "is-picked" : ""}`} onClick={() => setServiceType(value)} data-testid={`service-${value}`}>
+            <Sparkles size={18} />
+            <b>{lang === "fa" ? fa : lang === "ar" ? ar : en}</b>
+            {serviceType === value && <span className="tick"><Check size={12} /></span>}
           </button>)}
         </div>
-        <label className="svc-note"><span>{L("یادداشت برای تیم (اختیاری)","ملاحظة للفريق (اختياري)","Note for staff (optional)")}</span><textarea rows={3} value={details} onChange={e=>setDetails(e.target.value)} placeholder={L("در صورت نیاز توضیح دهید…","أضف تفاصيل إن لزم…","Anything that helps…")} data-testid="input-service-details"/></label>
-        <Button testId="button-send-service" disabled={service.isPending} onClick={submitService}>{service.isPending?t.loading:L("ثبت درخواست","إرسال الطلب","Send request")}<Send size={16}/></Button>
-        {notice&&<p className="svc-status" role="status">{notice}</p>}
+        <label className="sp-note-lab"><span>{L("یادداشت برای تیم (اختیاری)", "ملاحظة للفريق (اختياري)", "Note for staff (optional)")}</span><textarea rows={3} value={details} onChange={e => setDetails(e.target.value)} placeholder={L("در صورت نیاز توضیح دهید…", "أضف تفاصيل إن لزم…", "Anything that helps…")} data-testid="input-service-details" /></label>
+        <Button kind="gold" className="sp-send" testId="button-send-service" disabled={service.isPending} onClick={submitService}>{service.isPending ? t.loading : L("ثبت درخواست", "إرسال الطلب", "Send request")}<Send size={16} /></Button>
+        {notice && <p className="sp-status-ok" role="status">{notice}</p>}
       </motion.section>}
 
-      {/* ── FEEDBACK ───────────────────────────────────────────────── */}
-      {section==="feedback"&&<motion.section className="fb" key="feedback" {...pageMotion}>
-        <div className="eat-head">
-          <button className="eat-back" onClick={()=>setSection("home")} aria-label={L("بازگشت","رجوع","Back")}><ArrowLeft size={18} className="dir-flip"/></button>
-          <h1 className="sp-display">{L("اقامتتان چطور بود؟","كيف كانت إقامتك؟","How was your stay?")}</h1>
-        </div>
-        <div className="fb-card">
-          {[L("غذا","الطعام","Food"),L("نظافت","النظافة","Cleanliness"),L("کارکنان","الموظفون","Staff"),L("سرعت","السرعة","Speed")].map((label,i)=>
-            <div className="fb-row" key={label}>
+      {/* FEEDBACK */}
+      {section === "feedback" && <motion.section className="sp-page" key="feedback" {...pageMotion}>
+        <div className="sp-phead"><h1 className="sp-display">{L("اقامتتان چطور بود؟", "كيف كانت إقامتك؟", "How was your stay?")}</h1></div>
+        <div className="sp-fb">
+          {[L("غذا", "الطعام", "Food"), L("نظافت", "النظافة", "Cleanliness"), L("کارکنان", "الموظفون", "Staff"), L("سرعت", "السرعة", "Speed")].map((label, i) =>
+            <div className="sp-fb-row" key={label}>
               <span>{label}</span>
-              <div className="fb-stars">{[1,2,3,4,5].map(n=><button key={n} onClick={()=>setRatings(r=>r.map((x,j)=>j===i?n:x))} aria-label={`${label}: ${n}`} data-testid={`rating-${i}-${n}`}><Star size={21} fill={n<=ratings[i]?"currentColor":"none"}/></button>)}</div>
+              <div className="sp-stars">{[1, 2, 3, 4, 5].map(n => <button key={n} className={n <= ratings[i] ? "on" : ""} onClick={() => setRatings(r => r.map((x, j) => j === i ? n : x))} aria-label={`${label}: ${n}`} data-testid={`rating-${i}-${n}`}><Star size={21} fill={n <= ratings[i] ? "currentColor" : "none"} /></button>)}</div>
             </div>)}
         </div>
-        <label className="svc-note"><span>{L("چیزی برای گفتن دارید؟","هل من ملاحظات؟","Tell us a little more")}</span><textarea rows={4} value={comment} onChange={e=>setComment(e.target.value)} data-testid="input-feedback-comment"/></label>
-        <label className="fb-anon"><input type="checkbox" checked={anonymous} onChange={e=>setAnonymous(e.target.checked)} data-testid="input-feedback-anonymous"/><span>{L("ارسال ناشناس","إرسال مجهول","Send anonymously")}</span></label>
-        <Button testId="button-submit-feedback" disabled={feedback.isPending} onClick={submitRating}>{feedback.isPending?t.loading:L("ارسال بازخورد","إرسال التقييم","Send feedback")}<ArrowLeft size={16} className="dir-flip"/></Button>
+        <label className="sp-note-lab"><span>{L("چیزی برای گفتن دارید؟", "هل من ملاحظات؟", "Tell us a little more")}</span><textarea rows={4} value={comment} onChange={e => setComment(e.target.value)} data-testid="input-feedback-comment" /></label>
+        <label className="sp-anon"><input type="checkbox" checked={anonymous} onChange={e => setAnonymous(e.target.checked)} data-testid="input-feedback-anonymous" /><span>{L("ارسال ناشناس", "إرسال مجهول", "Send anonymously")}</span></label>
+        <Button kind="gold" className="sp-send" testId="button-submit-feedback" disabled={feedback.isPending} onClick={submitRating}>{feedback.isPending ? t.loading : L("ارسال بازخورد", "إرسال التقييم", "Send feedback")}<ArrowLeft size={16} className="flip-x" /></Button>
       </motion.section>}
 
-      {/* ── TRACK ──────────────────────────────────────────────────── */}
-      {section==="track"&&<motion.section className="trk" key="track" {...pageMotion}>
-        {track.isLoading?<div className="skeleton sk-line"/>:track.isError?<ErrorInline message={errText(track.error)} retry={()=>track.refetch()}/>:<>
-          <p className="trk-eyebrow">{L("پیگیری سفارش · اتاق","تتبع الطلب · غرفة","Order status · Room")} {roomNo}</p>
-          <h1 className="trk-title sp-display">{track.data?.status==="cancelled"?L("این سفارش لغو شد.","تم إلغاء هذا الطلب.","This order was cancelled.")
-            :track.data?.status==="delivered"?L("نوش جان!","بالهناء والشفاء!","Delivered. Enjoy!")
-            :track.data?.status==="ready"?L("سفارش شما آماده است.","طلبك جاهز.","Your order is ready.")
-            :track.data?.status==="preparing"?L("شام شما در حال آماده‌سازی است.","يجري تحضير طلبك.","Your dinner is being prepared.")
-            :L("سفارش شما ثبت شد.","تم استلام طلبك.","We have your order.")}</h1>
-          {submitted&&<p className="trk-id">#{submitted.id.slice(-6).toUpperCase()}</p>}
-          {track.data&&!["delivered","cancelled"].includes(track.data.status)&&<p className="trk-eta"><Clock3 size={14}/>{L("تخمین آشپزخانه · حدود ۱۸ دقیقه","تقدير المطبخ · نحو ١٨ دقيقة","Estimated by the kitchen · about 18 min")}</p>}
-          <ol className="trk-steps">
-            {(["new","accepted","preparing","ready","delivered"] as const).map((s2,i)=>{
-              const order=["new","accepted","preparing","ready","delivered"];
-              const current=track.data?.status==="cancelled"?-1:order.indexOf(track.data?.status||"new");
-              const state=i<current?"done":i===current?"now":"next";
-              const names={new:L("ثبت شد","تم الاستلام","Received"),accepted:L("تأیید شد","مؤكد","Accepted"),preparing:L("در حال آماده‌سازی","قيد التحضير","Preparing"),ready:L("آماده","جاهز","Ready"),delivered:L("تحویل شد","تم التسليم","Delivered")};
-              return <li className={`trk-step is-${state}`} key={s2}><span className="trk-dot">{i<current?<Check size={12}/>:null}</span><div><b>{names[s2]}</b>{state==="now"&&<small>{L("در جریان","جارٍ","In progress")}</small>}</div></li>;
-            })}
-          </ol>
-          {track.data?.status==="cancelled"&&<p className="trk-cancel">{L("برای اطلاعات بیشتر با پذیرش تماس بگیرید.","اتصل بالاستقبال لمزيد من المعلومات.","Contact reception for details.")}</p>}
-          <div className="trk-total"><span>{t.total}</span><b>{money(track.data?.totalCents||0,lang)}</b></div>
-          <button className="trk-back" onClick={()=>setSection("menu")}>{L("سفارش دیگر","اطلب مرة أخرى","Order something else")}</button>
-        </>}
+      {/* TRACK */}
+      {section === "track" && <motion.section className="sp-page" key="track" {...pageMotion}>
+        {!submitted ? <Empty message={L("هنوز سفارشی ثبت نکرده‌اید. از رستوران شروع کنید.", "لم تطلب شيئاً بعد. ابدأ من المطعم.", "You haven't ordered yet. Start from the restaurant.")} /> :
+          track.isLoading ? <div className="skeleton sk-line" /> :
+            track.isError ? <ErrorInline message={errText(track.error)} retry={() => track.refetch()} /> : <>
+              <div className="sp-phead"><h1 className="sp-display">{guestStatusLine(track.data?.status)}</h1></div>
+              <p className="sp-trk-id">#{submitted.id.slice(-6).toUpperCase()}</p>
+              {track.data && !["delivered", "cancelled"].includes(track.data.status) && <p className="sp-eta"><Clock3 size={14} />{L("تخمین آشپزخانه · حدود ۱۸ دقیقه", "تقدير المطبخ · نحو ١٨ دقيقة", "Estimated by the kitchen · about 18 min")}</p>}
+              <ol className="sp-steps">
+                {orderFlow.map((s2, i) => {
+                  const current = track.data?.status === "cancelled" ? -1 : orderFlow.indexOf((track.data?.status || "new") as (typeof orderFlow)[number]);
+                  const state = i < current ? "done" : i === current ? "now" : "next";
+                  return <li className={`sp-step is-${state}`} key={s2}><span className="sp-step-dot">{i < current ? <Check size={12} /> : null}</span><div><b>{stepNames[s2]}</b>{state === "now" && <small>{L("در جریان", "جارٍ", "In progress")}</small>}</div></li>;
+                })}
+              </ol>
+              {track.data?.status === "cancelled" && <p className="sp-trk-cancel-note">{L("برای اطلاعات بیشتر با پذیرش تماس بگیرید.", "اتصل بالاستقبال لمزيد من المعلومات.", "Contact reception for details.")}</p>}
+              <div className="sp-trk-total"><span>{t.total}</span><b>{money(track.data?.totalCents || 0, lang)}</b></div>
+              <Button kind="quiet" className="sp-trk-again" testId="button-order-again" onClick={() => setSection("menu")}>{L("سفارش دیگر", "اطلب مرة أخرى", "Order something else")}</Button>
+            </>}
       </motion.section>}
 
-      {/* ── ROOM ───────────────────────────────────────────────────── */}
-      {section==="room"&&<motion.section className="rm" key="room" {...pageMotion}>
-        <div className="eat-head">
-          <button className="eat-back" onClick={()=>setSection("home")} aria-label={L("بازگشت","رجوع","Back")}><ArrowLeft size={18} className="dir-flip"/></button>
-          <h1 className="sp-display">{L("اتاق شما","غرفتك","Your room")}</h1>
+      {/* ROOM */}
+      {section === "room" && <motion.section className="sp-page" key="room" {...pageMotion}>
+        <div className="sp-phead">
+          <button className="sp-back" onClick={() => setSection("home")} aria-label={L("بازگشت", "رجوع", "Back")}><ArrowLeft size={17} className="flip-x" /></button>
+          <h1 className="sp-display">{L("اتاق شما", "غرفتك", "Your room")}</h1>
         </div>
-        <div className="rm-gallery">
-          <figure className="rm-hero"><img src={hotelImg("room-bed")} alt={L("تخت اتاق","سرير الغرفة","Room bed")} loading="lazy" width={1158} height={549}/></figure>
-          <div className="rm-pair">
-            <figure><img src={hotelImg("room-vanity")} alt={L("میز آرایش","طاولة الزينة","Vanity")} loading="lazy" width={573} height={630}/></figure>
-            <figure><img src={hotelImg("room-chair")} alt={L("صندلی اتاق","كرسي الغرفة","Armchair")} loading="lazy" width={564} height={630}/></figure>
-          </div>
+        <div className="sp-room-hero"><img src={hotelImg("room-bed")} alt={L("تخت اتاق", "سرير الغرفة", "Room bed")} loading="lazy" width={1158} height={549} /></div>
+        <div className="sp-room-pair">
+          <figure><img src={hotelImg("room-vanity")} alt={L("میز آرایش", "طاولة الزينة", "Vanity")} loading="lazy" width={573} height={630} /></figure>
+          <figure><img src={hotelImg("room-chair")} alt={L("صندلی اتاق", "كرسي الغرفة", "Armchair")} loading="lazy" width={564} height={630} /></figure>
         </div>
-        <dl className="rm-facts">
-          <div><dt>{L("اتاق","الغرفة","Room")}</dt><dd>{roomNo}</dd></div>
-          <div><dt>{L("سرویس غذا","خدمة الطعام","Dining")}</dt><dd className="num">07:00 — 23:30</dd></div>
-          <div><dt>{L("پذیرش","الاستقبال","Reception")}</dt><dd>{L("۲۴ ساعته","٢٤ ساعة","24 / 7")}</dd></div>
+        <dl className="sp-facts">
+          <div><dt>{L("اتاق", "الغرفة", "Room")}</dt><dd>{roomNo}</dd></div>
+          <div><dt>{L("سرویس غذا", "خدمة الطعام", "Dining")}</dt><dd>07:00 — 23:30</dd></div>
+          <div><dt>{L("پذیرش", "الاستقبال", "Reception")}</dt><dd>{L("۲۴ ساعته", "٢٤ ساعة", "24 / 7")}</dd></div>
         </dl>
       </motion.section>}
 
-      </AnimatePresence>
-
-      <footer className="gw-foot"><span>Sepanta</span><small>{L("میزبان شما","مضيفكم","Your host")}</small></footer>
+      <footer className="sp-foot"><b>Sepanta</b><small>{L("میزبان شما", "مضيفكم", "YOUR HOST")}</small></footer>
     </main>
 
-    {/* ── product sheet ───────────────────────────────────────────── */}
-    {sp&&<div className="sheet-scrim" onClick={()=>setSheetProduct(null)}>
-      <div className="sheet" role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}>
-        <button className="sheet-close" onClick={()=>setSheetProduct(null)} aria-label="Close"><X size={18}/></button>
-        <div className="sheet-photo">{sp.imageUrl?<img src={storageSrc(sp.imageUrl)} alt={keyName(sp)}/>:<div className={`food-art food-art-2`}><div className="food-plate"/></div>}</div>
-        <div className="sheet-body">
-          <div className="sheet-tags"><span className="sheet-tag">{selectedCatName(cats,sp.categoryId,lang)}</span></div>
+    {/* product sheet */}
+    {sp && <div className="sp-scrim" onClick={() => setSheetProduct(null)}>
+      <div className="sp-sheet" role="dialog" aria-modal="true" onClick={e => e.stopPropagation()}>
+        <div className="sp-sheet-photo">
+          {sp.imageUrl ? <img src={storageSrc(sp.imageUrl)} alt={keyName(sp)} /> : <div className="food-art"><div className="food-plate" /></div>}
+          <button className="sp-sheet-close" onClick={() => setSheetProduct(null)} aria-label="Close"><X size={18} /></button>
+        </div>
+        <div className="sp-sheet-body">
+          <span className="sp-tag">{selectedCatName(cats, sp.categoryId, lang)}</span>
           <h2 className="sp-display">{keyName(sp)}</h2>
-          <p>{tr(sp.description,lang)}</p>
-          <label className="sheet-note"><span>{L("توضیحات سفارش","ملاحظات الطلب","Special instructions")}</span><input value={itemNotes[sp.id]||""} onChange={e=>setItemNotes(n=>({...n,[sp.id]:e.target.value.slice(0,500)}))} placeholder={L("مثلاً بدون پیاز","مثلاً بدون بصل","No onions, please")} data-testid={`input-item-note-${sp.id}`} maxLength={500}/></label>
-          <div className="sheet-foot">
-            <div className="sheet-qty"><button onClick={()=>updateCart(sp.id,(cart[sp.id]||0)-1)} aria-label="Decrease"><Minus size={16}/></button><b>{localDigits(String(cart[sp.id]||0),lang)}</b><button onClick={()=>updateCart(sp.id,(cart[sp.id]||0)+1)} aria-label="Increase"><Plus size={16}/></button></div>
-            <button className="sheet-add" onClick={()=>{updateCart(sp.id,(cart[sp.id]||0)+1);setSheetProduct(null)}} data-testid={`button-add-${sp.id}`}>{t.add} · {money(sp.priceCents,lang)}</button>
+          <p>{tr(sp.description, lang)}</p>
+          <label className="sp-note"><span style={{ display: "block", fontSize: 12.5, fontWeight: 700, color: "var(--ink-soft)", marginBottom: 7 }}>{L("توضیحات سفارش", "ملاحظات الطلب", "Special instructions")}</span><input style={{ width: "100%", boxSizing: "border-box", border: "1px solid var(--border)", background: "var(--ivory-2)", borderRadius: 12, padding: "11px 14px", outline: "none" }} value={itemNotes[sp.id] || ""} onChange={e => setItemNotes(n => ({ ...n, [sp.id]: e.target.value.slice(0, 500) }))} placeholder={L("مثلاً بدون پیاز", "مثلاً بدون بصل", "No onions, please")} data-testid={`input-item-note-${sp.id}`} maxLength={500} /></label>
+          <div className="sp-sheet-foot">
+            <span className="sp-qty on-ivory"><button onClick={() => updateCart(sp.id, (cart[sp.id] || 0) - 1)} aria-label="Decrease"><Minus size={15} /></button><b>{localDigits(String(cart[sp.id] || 0), lang)}</b><button onClick={() => updateCart(sp.id, (cart[sp.id] || 0) + 1)} aria-label="Increase"><Plus size={15} /></button></span>
+            <button className="sp-sheet-add" onClick={() => { updateCart(sp.id, (cart[sp.id] || 0) + 1); setSheetProduct(null) }} data-testid={`button-add-${sp.id}`}>{t.add} · {money(sp.priceCents, lang)}</button>
           </div>
         </div>
       </div>
     </div>}
 
-    {/* ── cart sheet + dock ──────────────────────────────────────── */}
-    {cartCount>0&&!cartOpen&&<button className="cart-dock" onClick={()=>setCartOpen(true)} data-testid="button-open-cart-dock">
-      <span>{L("مشاهده سفارش","عرض الطلب","View order")} · {localDigits(String(cartCount),lang)}</span>
-      <b>{money(total,lang)}</b>
+    {/* cart dock */}
+    {cartCount > 0 && !cartOpen && <button className="sp-dock" onClick={() => setCartOpen(true)} data-testid="button-open-cart-dock">
+      <span>{L("مشاهده سفارش", "عرض الطلب", "View order")} · {localDigits(String(cartCount), lang)}</span>
+      <b>{money(total, lang)}</b>
     </button>}
-    {cartOpen&&<div className="sheet-scrim" onClick={()=>setCartOpen(false)}>
-      <div className="sheet cart-sheet" role="dialog" aria-modal="true" onClick={e=>e.stopPropagation()}>
-        <div className="cart-head"><h2 className="sp-display">{L("سفارش شما","طلبك","Your order")}</h2><small>{L("اتاق","غرفة","Room")} {roomNo}</small></div>
-        <ul className="cart-lines">
-          {cartProducts.map(p=><li key={p.id}>
-            <span className="cart-line-name"><b>{localDigits(String(cart[p.id]),lang)} ×</b> {keyName(p)}</span>
-            <span className="cart-line-price">{money(p.priceCents*cart[p.id],lang)}</span>
-            <span className="cart-line-stepper"><button onClick={()=>updateCart(p.id,cart[p.id]-1)} aria-label="Decrease"><Minus size={14}/></button><button onClick={()=>updateCart(p.id,cart[p.id]+1)} aria-label="Increase"><Plus size={14}/></button></span>
+
+    {/* cart sheet */}
+    {cartOpen && <div className="sp-scrim" onClick={() => setCartOpen(false)}>
+      <div className="sp-sheet" role="dialog" aria-modal="true" onClick={e => e.stopPropagation()}>
+        <div className="sp-cart-head"><h2 className="sp-display">{L("سفارش شما", "طلبك", "Your order")}</h2><small>{L("اتاق", "غرفة", "Room")} {roomNo}</small></div>
+        <ul className="sp-cart-lines">
+          {cartProducts.map(p => <li key={p.id}>
+            <span className="nm">{localDigits(String(cart[p.id]), lang)} × {keyName(p)}</span>
+            <span className="pr">{money(p.priceCents * cart[p.id], lang)}</span>
+            <span className="st"><button onClick={() => updateCart(p.id, cart[p.id] - 1)} aria-label="Decrease"><Minus size={13} /></button><button onClick={() => updateCart(p.id, cart[p.id] + 1)} aria-label="Increase"><Plus size={13} /></button></span>
           </li>)}
         </ul>
-        <div className="cart-total"><span>{t.total}</span><b>{money(total,lang)}</b></div>
-        <p className="cart-hint">{L("مبلغ به حساب اتاق شما اضافه می‌شود.","يُضاف المبلغ إلى حساب غرفتك.","Charged to your room. You can track it live.")}</p>
-        <Button testId="button-submit-order" disabled={place.isPending} onClick={submitOrder}>{place.isPending?t.loading:L("ثبت سفارش","تأكيد الطلب","Place order")}</Button>
+        <div className="sp-cart-total"><span>{t.total}</span><b>{money(total, lang)}</b></div>
+        <p className="sp-cart-hint">{L("مبلغ به حساب اتاق شما اضافه می‌شود.", "يُضاف المبلغ إلى حساب غرفتك.", "Charged to your room. You can track it live.")}</p>
+        <Button className="sp-cart-cta" testId="button-submit-order" disabled={place.isPending} onClick={submitOrder}>{place.isPending ? t.loading : L("ثبت سفارش", "تأكيد الطلب", "Place order")}</Button>
       </div>
     </div>}
+
+    {/* bottom tab bar */}
+    <nav className="sp-tabs" aria-label={L("ناوبری", "التنقل", "Navigation")}>
+      {tabs.map(([key, icon, label]) => {
+        const disabled = key === "track" && !submitted;
+        return <button key={key} className={`sp-tab ${section === key ? "active" : ""}`} onClick={() => setSection(key)} disabled={disabled} data-testid={`tab-${key}`}>
+          {icon}<span>{label}</span>
+        </button>;
+      })}
+    </nav>
   </div>;
 }
 
-function selectedCatName(cats:{id:string;name:{fa:string;en:string;ar:string}}[], id:string, lang:Lang){
-  const c=cats.find(x=>x.id===id);
-  return c?tr(c.name,lang).replace(/^DEMO\s*[·•]\s*/i,""):"";
+type GuestSection = "home" | "menu" | "room" | "services" | "feedback" | "track";
+
+function selectedCatName(cats: { id: string; name: { fa: string; en: string; ar: string } }[], id: string, lang: Lang) {
+  const c = cats.find(x => x.id === id);
+  return c ? tr(c.name, lang).replace(/^DEMO\s*[·•]\s*/i, "") : "";
 }
 
-function BackHome({lang,go}:{lang:Lang;go:()=>void}){return <button className="back-home" onClick={go} data-testid="button-guest-home"><ArrowLeft size={15} className="dir-flip"/>{lang==="fa"?"خانه":lang==="ar"?"الرئيسية":"Home"}</button>}
-function Brand(){return <div className="brand"><span className="brand-mark"><Hotel size={19}/></span><span>SEPANTA</span></div>}
-function Empty({message}:{message:string}){return <div className="empty-state"><div className="empty-mark"><Coffee size={21}/></div><p>{message}</p></div>}
-function ErrorInline({message,retry}:{message:string;retry:()=>void}){return <div className="error-inline"><span>{message}</span><button onClick={retry} data-testid="button-retry"><RefreshCw size={14}/>Retry</button></div>}
-
-const navItems=[["/admin", "dashboard", Activity],["/admin/orders","orders",ShoppingBag],["/admin/menu","menuAdmin",Utensils],["/admin/rooms","rooms",BedDouble],["/admin/requests","requests",ConciergeBell],["/admin/feedback","feedbackAdmin",MessageSquareText]] as const;
 // ── Admin i18n ──────────────────────────────────────────────────────────────
 // The admin portal ships fully tri-lingual. Components read strings from this
 // context instead of hardcoding English, and dates/numbers follow the locale.
@@ -525,82 +548,203 @@ function useAdminI18n(): AdminI18n {
   return useAdminLocale(useAdminLang());
 }
 
-function AdminGate({children}:{children:React.ReactNode}) {
-  const iLang=useAdminLang();
-  const i18n=useAdminLocale(iLang);
-  const session=API.useGetAdminSession(); const {isSignedIn,isLoaded}=useUser(); const bootstrap=API.useBootstrapAdmin(); const qc=useQueryClient();
+const navItems = [["/admin", "dashboard", Activity], ["/admin/orders", "orders", ShoppingBag], ["/admin/menu", "menuAdmin", Utensils], ["/admin/rooms", "rooms", BedDouble], ["/admin/requests", "requests", ConciergeBell], ["/admin/feedback", "feedbackAdmin", MessageSquareText]] as const;
+
+function AdminGate({ children }: { children: React.ReactNode }) {
+  const iLang = useAdminLang();
+  const i18n = useAdminLocale(iLang);
+  const session = API.useGetAdminSession(); const { isSignedIn, isLoaded } = useUser(); const bootstrap = API.useBootstrapAdmin(); const qc = useQueryClient();
   // Don't hang on a dead Clerk: if the session check already answered (ok or error), render.
-  const clerkPending=!isLoaded&&!(import.meta.env.DEV&&import.meta.env.VITE_LOCAL_ADMIN_DEMO==="1")&&!session.isError&&!session.data;
-  if(session.isLoading||clerkPending)return <div className="admin-loading"><div className="skeleton sk-line"/><div className="skeleton sk-hero"/></div>;
-  if(session.data)return <>{children}</>;
-  return <div className="auth-shell" dir={dir(iLang)}><div className="auth-brand"><Brand/><span className="secure-label"><ShieldCheck size={15}/> {i18n.t("protectedPortal")}</span></div><div className="auth-card"><div className="auth-icon"><ShieldCheck size={23}/></div><p className="eyebrow">SEPANTA · {i18n.t("staffOnly").toUpperCase()}</p><h1>{isSignedIn?i18n.t("oneLastStep"):i18n.t("teamSignIn")}</h1><p>{isSignedIn?i18n.t("noSession"):i18n.t("signInBody")}</p>{isSignedIn?<Button testId="button-bootstrap-admin" disabled={bootstrap.isPending} onClick={()=>bootstrap.mutate(undefined,{onSuccess:()=>qc.invalidateQueries({queryKey:API.getGetAdminSessionQueryKey()})})}>{bootstrap.isPending?i18n.t("checkingAccess"):words[iLang].bootstrap}<ArrowRight size={17}/></Button>:<Link className="btn btn-primary auth-link" href="/sign-in">{words[iLang].signIn}<ArrowRight size={17}/></Link>}{(session.isError||bootstrap.isError)&&<p className="error-message" data-testid="status-admin-auth">{isSignedIn?errText(bootstrap.error):i18n.t("signInContinue")}</p>}</div><p className="auth-foot">{i18n.t("guestAlwaysOpen")}</p></div>
-}
-function AdminShell({children,titleKey}:{children:React.ReactNode;titleKey:"dashboard"|"orders"|"menuAdmin"|"rooms"|"requests"|"feedbackAdmin"}) {
-  const [location]=useLocation(),[mobile,setMobile]=useState(false),{user}=useUser();
-  const adminLang=useAdminLang();
-  const i18n=useAdminLocale(adminLang);
-  const sendLang=(l:Lang)=>setAdminLangGlobal(l);
-  useEffect(()=>{
-    document.documentElement.lang=adminLang;
-    document.documentElement.dir=dir(adminLang);
-    return ()=>{document.documentElement.lang="en";document.documentElement.dir="ltr"};
-  },[adminLang]);
-  const titleMap:{[k in "dashboard"|"orders"|"menuAdmin"|"rooms"|"requests"|"feedbackAdmin"]:AdminWordKey}={dashboard:"dashboardTitle",orders:"ordersTitle",menuAdmin:"menuTitle",rooms:"roomsTitle",requests:"requestsTitle",feedbackAdmin:"feedbackTitle"};
-  const subMap:{[k in "dashboard"|"orders"|"menuAdmin"|"rooms"|"requests"|"feedbackAdmin"]:AdminWordKey}={dashboard:"overviewSub",orders:"ordersSub",menuAdmin:"menuSub",rooms:"roomsSub",requests:"requestsSub",feedbackAdmin:"feedbackSub"};
-  const localeTitle=i18n.t(titleMap[titleKey]);
-  const localeSub=i18n.t(subMap[titleKey]);
-  return <div className="admin-app" dir={dir(adminLang)}><aside className={`admin-sidebar ${mobile?"open":""}`}><div className="side-brand"><div className="brand"><span className="brand-mark"><Hotel size={19}/></span><span>Sepanta</span></div><span className="console-tag">HOTEL CONSOLE</span><span className="hotel-live"><span className="status-dot"/> {i18n.t("operationsLive").toUpperCase()}</span></div><div className="side-label">{i18n.t("workspace")}</div><nav className="side-nav">{navItems.map(([path,key,Icon])=><Link href={path} key={path} onClick={()=>setMobile(false)} className={`side-link ${location===path?"active":""}`} data-testid={`nav-${key}`}><Icon size={18}/><span>{words[adminLang][key]}</span>{key==="orders"&&<span className="nav-pulse"/>}</Link>)}</nav><div className="side-bottom"><div className="side-help"><div className="help-icon"><Sparkles size={17}/></div><b>{i18n.t("needHand")}</b><span>{i18n.t("teamReady")}</span></div><div className="staff-profile"><div className="staff-avatar">{user?.firstName?.[0]||"S"}</div><div><b>{user?.fullName||i18n.t("staffFallback")}</b><small>{user?.primaryEmailAddress?.emailAddress||i18n.t("staffAccount")}</small></div></div></div></aside><div className="admin-content"><header className="admin-header"><button className="mobile-menu" onClick={()=>setMobile(!mobile)} aria-label={i18n.t("openNavigation")} data-testid="button-mobile-navigation"><MenuIcon size={21}/></button><div className="breadcrumbs">Sepanta <ArrowRight size={12}/> <span>{localeTitle}</span></div><div className="header-actions"><LanguagePicker lang={adminLang} setLang={sendLang}/><span className="header-date"><span className="status-dot"/> {i18n.t("shiftLive")}</span><div className="header-avatar" title={user?.fullName||i18n.t("staffFallback")}>{user?.firstName?.[0]||"S"}</div><LogoutControl/></div></header><ToastHost/><main className="admin-main"><motion.div key={location} initial={{opacity:0,y:22}} animate={{opacity:1,y:0}} transition={{duration:.45, ease:[0.22,1,0.36,1]}}><div className="page-intro"><div><p className="eyebrow">{i18n.t("hotelOperations").toUpperCase()} / {localeTitle.toUpperCase()}</p><h1>{localeTitle}</h1><p>{localeSub}</p></div><div className="intro-date"><span>SEPANTA HOTEL</span><small>{i18n.t("hospitalityDetail")}</small></div></div>{children}</motion.div></main></div></div>
-}
-function LogoutControl(){const {signOut}=useClerk();const {t}=useAdminI18n();return <button className="logout-button" onClick={()=>signOut({redirectUrl:basePath||"/"})} title={words.en.signOut} data-testid="button-sign-out"><LogOut size={16}/></button>}
-
-function Dashboard(){
- const {t,fmtDateTime}=useAdminI18n();
- const q=API.useGetAdminDashboard({query:{refetchInterval:12000}});
- const metrics=[queriesMetric(t("activeOrders"),q.data?.activeOrders,"peach"),queriesMetric(t("pendingRequests"),q.data?.pendingRequests,"mint"),queriesMetric(t("activeRooms"),q.data?.activeRooms,"gold"),queriesMetric(t("guestRating"),q.data?.averageRating,"blue",true)];
- const icons=[<Utensils size={18} key="a"/>,<ConciergeBell size={18} key="b"/>,<BedDouble size={18} key="c"/>,<Star size={18} key="d"/>];
- return <AdminShell titleKey="dashboard">{q.isLoading?<div className="metric-grid">{metrics.map((m,i)=><div className="skeleton metric-skeleton" key={i}/>)}</div>:q.isError?<ErrorInline message={errText(q.error)} retry={()=>q.refetch()}/>:<><div className="metric-grid">{metrics.map((m,i)=><article className={`metric-card ${m.tone}`} key={m.label} data-testid={`metric-${i}`}><span>{icons[i]}</span><small>{m.label}</small><b>{m.value}</b><i className="metric-wave"/></article>)}</div><div className="dashboard-grid"><div className="panel recent-panel"><div className="panel-heading"><div><p className="eyebrow">{t("recentOrders")}</p><h2 className="inline-heading">{t("incomingOrders")}</h2></div><Link href="/admin/orders" className="text-link">{t("viewAll")}<ArrowLeft size={15}/></Link></div><div className="orders-list">{q.data?.recentOrders?.map(o=><article className="recent-order" key={o.id} data-testid={`recent-order-${o.id}`}><div className="recent-order-main"><div className="order-initial"><Utensils size={15}/></div><div><b>{t("room")} {o.roomLabel}</b><small>{fmtDateTime(o.createdAt)}</small></div></div><div className="recent-order-side"><b>{money(o.totalCents,adminLangFromStorage())}</b><AdminStatusTag status={o.status}/></div></article>)}{!q.data?.recentOrders?.length&&<Empty message={t("noOrdersArrived")}/>}</div></div><div className="panel service-note"><div className="note-art"><span className="note-orbit"/><ConciergeBell size={26}/></div><h2 className="inline-heading">{t("attentionToday")}</h2><p>{t("teamReady")}</p><Link href="/admin/requests" className="note-link">{t("goToRequests")}<ArrowRight size={16}/></Link><div className="summary-strip"><div className="summary-icon"><ConciergeBell size={17}/></div><div><b>{q.data?.pendingRequests??0}</b><span>{t("pendingRequests")}</span></div></div></div></div></>}</AdminShell>
-}
-function queriesMetric(label:string,value:number|undefined,tone:"peach"|"mint"|"gold"|"blue",fixed=false){return {label,value:value===undefined?"—":fixed?value.toFixed(1):String(value),tone}}
-
-function OrdersPage(){
- const {t,fmtDateTime,lang}=useAdminI18n();
- const [filter,setFilter]=useState(""),[search,setSearch]=useState("");
- const params=useMemo(()=>({status:filter||undefined,search:search||undefined}),[filter,search]);
- const q=API.useGetAdminOrders(params,{query:{queryKey:API.getGetAdminOrdersQueryKey(params),refetchInterval:10000}});
- const update=API.useUpdateAdminOrder(),qc=useQueryClient();
- const change=(id:string,status:string)=>update.mutate({id,data:{status:status as "accepted"}},{onSuccess:()=>{qc.invalidateQueries({queryKey:API.getGetAdminOrdersQueryKey(params)});qc.invalidateQueries({queryKey:API.getGetAdminDashboardQueryKey()})}});
- const statuses=["","new","accepted","preparing","ready","delivered","cancelled"];
- return <AdminShell titleKey="orders"><div className="toolbar"><div className="searchbox"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={t("searchOrder")} data-testid="input-orders-search"/></div><select value={filter} onChange={e=>setFilter(e.target.value)} data-testid="select-orders-status">{statuses.map(s=><option key={s} value={s}>{s?displayStatus(s,lang):t("allStatuses")}</option>)}</select><Button kind="soft" testId="button-refresh-orders" onClick={()=>q.refetch()}><RefreshCw size={15}/>{t("refresh")}</Button></div>{q.isLoading?<SkeletonCards/>:q.isError?<ErrorInline message={errText(q.error)} retry={()=>q.refetch()}/>:<div className="panel table-panel"><div className="table-head"><b>{t("incomingOrders")} <span className="count">{q.data?.length||0}</span></b><span>{t("pricesToman")}</span></div>{q.data?.length?<div className="orders-list">{q.data.map(o=><article className="admin-order" key={o.id} data-testid={`row-order-${o.id}`}><div className="order-room"><div className="order-initial"><Utensils size={17}/></div><div><b>{t("room")} {o.roomLabel}</b><small>#{o.id.slice(-7).toUpperCase()} · {fmtDateTime(o.createdAt)}</small></div></div><div className="order-items">{o.items.map((i,j)=><span key={j}>{i.quantity} × {tr(i.name,adminLangFromStorage())}{i.notes&&<small> · {i.notes}</small>}</span>)}</div><div className="order-total"><b>{money(o.totalCents,adminLangFromStorage())}</b><small>{t("payment")}: {paymentLabel(o.paymentStatus,adminLangFromStorage())}</small></div><AdminStatusTag status={o.status}/><div className="order-actions">
-  {primaryNext(o.status)&&<button className="next-step" onClick={()=>change(o.id,primaryNext(o.status)!)} data-testid={`button-next-order-${o.id}`}>{displayStatus(primaryNext(o.status)!,lang)}<ArrowLeft size={15} className="dir-flip"/></button>}
-  {(nextStatus[o.status]?.length??0)>1&&<select aria-label={t("updateOrderStatus")} value="" onChange={e=>e.target.value&&change(o.id,e.target.value)} data-testid={`select-order-status-${o.id}`}><option value="" disabled>•••</option>{nextStatus[o.status].map(x=><option key={x.to} value={x.to}>{displayStatus(x.to,lang)}</option>)}</select>}
-</div></article>)}</div>:<Empty message={t("noOrdersMatch")}/>}</div>}</AdminShell>
+  const clerkPending = !isLoaded && !(import.meta.env.DEV && import.meta.env.VITE_LOCAL_ADMIN_DEMO === "1") && !session.isError && !session.data;
+  if (session.isLoading || clerkPending) return <div className="ad-loading"><div className="skeleton sk-line" /><div className="skeleton sk-hero" /></div>;
+  if (session.data) return <>{children}</>;
+  return <div className="ad-auth" dir={dir(iLang)}>
+    <div className="ad-auth-brand">
+      <Brand />
+      <span className="ad-auth-secure"><ShieldCheck size={14} /> {i18n.t("protectedPortal")}</span>
+    </div>
+    <div className="ad-auth-card">
+      <div className="ad-auth-ic"><ShieldCheck size={22} /></div>
+      <p className="eyebrow">SEPANTA · {i18n.t("staffOnly").toUpperCase()}</p>
+      <h1>{isSignedIn ? i18n.t("oneLastStep") : i18n.t("teamSignIn")}</h1>
+      <p>{isSignedIn ? i18n.t("noSession") : i18n.t("signInBody")}</p>
+      {isSignedIn
+        ? <Button testId="button-bootstrap-admin" disabled={bootstrap.isPending} onClick={() => bootstrap.mutate(undefined, { onSuccess: () => qc.invalidateQueries({ queryKey: API.getGetAdminSessionQueryKey() }) })}>{bootstrap.isPending ? i18n.t("checkingAccess") : words[iLang].bootstrap}<ArrowRight size={16} className="flip-x" /></Button>
+        : <Link className="sp-btn sp-btn-primary" style={{ width: "100%", marginTop: 18, justifyContent: "center" }} href="/sign-in">{words[iLang].signIn}<ArrowRight size={16} className="flip-x" /></Link>}
+      {(session.isError || bootstrap.isError) && <p className="error-message" data-testid="status-admin-auth">{isSignedIn ? errText(bootstrap.error) : i18n.t("signInContinue")}</p>}
+    </div>
+    <p className="ad-auth-foot">{i18n.t("guestAlwaysOpen")}</p>
+  </div>;
 }
 
-function ToastHost(){
-  const [items,setItems]=useState<ToastMsg[]>([]);
-  useEffect(()=>toastBus.subscribe(t=>{
-    setItems(cur=>[...cur,t].slice(-3));
-    window.setTimeout(()=>setItems(cur=>cur.filter(x=>x.id!==t.id)),6000);
-  }),[]);
-  if(!items.length)return null;
-  return <div className="toast-host" role="status" aria-live="polite">{items.map(t=>
-    <div key={t.id} className={`toast toast-${t.tone}`}>
+function AdminShell({ children, titleKey }: { children: React.ReactNode; titleKey: "dashboard" | "orders" | "menuAdmin" | "rooms" | "requests" | "feedbackAdmin" }) {
+  const [location] = useLocation(), [mobile, setMobile] = useState(false), { user } = useUser();
+  const adminLang = useAdminLang();
+  const i18n = useAdminLocale(adminLang);
+  const sendLang = (l: Lang) => setAdminLangGlobal(l);
+  useEffect(() => {
+    document.documentElement.lang = adminLang;
+    document.documentElement.dir = dir(adminLang);
+    return () => { document.documentElement.lang = "en"; document.documentElement.dir = "ltr" };
+  }, [adminLang]);
+  const titleMap: { [k in "dashboard" | "orders" | "menuAdmin" | "rooms" | "requests" | "feedbackAdmin"]: AdminWordKey } = { dashboard: "dashboardTitle", orders: "ordersTitle", menuAdmin: "menuTitle", rooms: "roomsTitle", requests: "requestsTitle", feedbackAdmin: "feedbackTitle" };
+  const subMap: { [k in "dashboard" | "orders" | "menuAdmin" | "rooms" | "requests" | "feedbackAdmin"]: AdminWordKey } = { dashboard: "overviewSub", orders: "ordersSub", menuAdmin: "menuSub", rooms: "roomsSub", requests: "requestsSub", feedbackAdmin: "feedbackSub" };
+  const localeTitle = i18n.t(titleMap[titleKey]);
+  const localeSub = i18n.t(subMap[titleKey]);
+  return <div className="ad-shell" dir={dir(adminLang)}>
+    <aside className={`ad-side ${mobile ? "open" : ""}`}>
+      <div className="ad-brand">
+        <span className="sp-brand-mark"><Hotel size={17} /></span>
+        <div><b>Sepanta</b><small>HOTEL CONSOLE</small></div>
+      </div>
+      <div className="ad-live"><span className="dot-live" /> {i18n.t("operationsLive")}</div>
+      <nav className="ad-nav">
+        <div className="ad-nav-label">{i18n.t("workspace")}</div>
+        {navItems.map(([path, key, Icon]) => <Link href={path} key={path} onClick={() => setMobile(false)} className={location === path ? "active" : ""} data-testid={`nav-${key}`}><Icon size={17} /><span>{words[adminLang][key]}</span>{key === "orders" && <span className="dot-live" style={{ marginInlineStart: "auto" }} />}</Link>)}
+      </nav>
+      <div className="ad-staff">
+        <span className="ad-avatar">{user?.firstName?.[0] || "S"}</span>
+        <div><b>{user?.fullName || i18n.t("staffFallback")}</b><small>{user?.primaryEmailAddress?.emailAddress || i18n.t("staffAccount")}</small></div>
+        <LogoutControl />
+      </div>
+    </aside>
+    <div className="ad-content">
+      <header className="ad-topbar">
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <button className="ad-burger" onClick={() => setMobile(!mobile)} aria-label={i18n.t("openNavigation")} data-testid="button-mobile-navigation"><MenuIcon size={19} /></button>
+          <div className="ad-crumb">Sepanta <ArrowRight size={11} className="flip-x" /> <span>{localeTitle}</span></div>
+        </div>
+        <div className="ad-topbar-actions">
+          <LanguagePicker lang={adminLang} setLang={sendLang} variant="admin" />
+          <span className="ad-live" style={{ margin: 0 }}><span className="dot-live" /> {i18n.t("shiftLive")}</span>
+        </div>
+      </header>
+      <ToastHost />
+      <main className="ad-main">
+        <motion.div key={location} className="ad-page-in" {...pageMotion}>
+          <div className="ad-phead">
+            <div>
+              <p className="eyebrow">{i18n.t("hotelOperations").toUpperCase()}</p>
+              <h1 className="sp-display">{localeTitle}</h1>
+              <p>{localeSub}</p>
+            </div>
+            <div className="ad-phead-date"><span>SEPANTA HOTEL</span><small>{i18n.t("hospitalityDetail")}</small></div>
+          </div>
+          {children}
+        </motion.div>
+      </main>
+    </div>
+  </div>;
+}
+
+function LogoutControl() { const { signOut } = useClerk(); const { t } = useAdminI18n(); return <button className="ad-logout" onClick={() => signOut({ redirectUrl: basePath || "/" })} title={words.en.signOut} data-testid="button-sign-out"><LogOut size={16} /></button>; }
+
+function Dashboard() {
+  const { t, fmtDateTime } = useAdminI18n();
+  const q = API.useGetAdminDashboard({ query: { refetchInterval: 12000 } });
+  const metrics = [
+    { label: t("activeOrders"), value: q.data?.activeOrders, icon: <Utensils size={17} /> },
+    { label: t("pendingRequests"), value: q.data?.pendingRequests, icon: <ConciergeBell size={17} /> },
+    { label: t("activeRooms"), value: q.data?.activeRooms, icon: <BedDouble size={17} /> },
+    { label: t("guestRating"), value: q.data?.averageRating?.toFixed(1), icon: <Star size={17} /> },
+  ];
+  return <AdminShell titleKey="dashboard">{q.isLoading
+    ? <div className="ad-stats">{metrics.map((m, i) => <div className="skeleton metric-skeleton" key={i} />)}</div>
+    : q.isError ? <ErrorInline message={errText(q.error)} retry={() => q.refetch()} /> : <>
+      <div className="ad-stats">
+        {metrics.map((m, i) => <article className="ad-stat" key={m.label} data-testid={`metric-${i}`}><span className="ad-stat-icon">{m.icon}</span><small>{m.label}</small><b>{m.value ?? "—"}</b></article>)}
+      </div>
+      <div className="ad-dash-grid">
+        <div className="ad-card">
+          <div className="ad-card-head"><h2>{t("incomingOrders")}</h2><Link href="/admin/orders" className="text-link">{t("viewAll")}<ArrowLeft size={14} className="flip-x" /></Link></div>
+          <div className="ad-list">
+            {q.data?.recentOrders?.map(o => <article className="ad-row" key={o.id} data-testid={`recent-order-${o.id}`}>
+              <span className="ad-ic"><Utensils size={16} /></span>
+              <div className="ad-row-main"><b>{t("room")} {o.roomLabel}</b><small>{fmtDateTime(o.createdAt)}</small></div>
+              <div className="ad-row-money"><b>{money(o.totalCents, adminLangFromStorage())}</b></div>
+              <AdminStatusTag status={o.status} />
+            </article>)}
+            {!q.data?.recentOrders?.length && <Empty message={t("noOrdersArrived")} />}
+          </div>
+        </div>
+        <div className="ad-dash-side">
+          <div className="ad-note-card">
+            <span className="ad-note-ic"><ConciergeBell size={21} /></span>
+            <h2>{t("attentionToday")}</h2>
+            <p>{t("teamReady")}</p>
+            <Link href="/admin/requests" className="ad-note-link">{t("goToRequests")}<ArrowRight size={15} className="flip-x" /></Link>
+            <div className="ad-note-stat"><b>{q.data?.pendingRequests ?? 0}</b><span>{t("pendingRequests")}</span></div>
+          </div>
+        </div>
+      </div>
+    </>}</AdminShell>;
+}
+
+function OrdersPage() {
+  const { t, fmtDateTime, lang } = useAdminI18n();
+  const [filter, setFilter] = useState(""), [search, setSearch] = useState("");
+  const params = useMemo(() => ({ status: filter || undefined, search: search || undefined }), [filter, search]);
+  const q = API.useGetAdminOrders(params, { query: { queryKey: API.getGetAdminOrdersQueryKey(params), refetchInterval: 10000 } });
+  const update = API.useUpdateAdminOrder(), qc = useQueryClient();
+  const change = (id: string, status: string) => update.mutate({ id, data: { status: status as "accepted" } }, { onSuccess: () => { qc.invalidateQueries({ queryKey: API.getGetAdminOrdersQueryKey(params) }); qc.invalidateQueries({ queryKey: API.getGetAdminDashboardQueryKey() }) } });
+  const statuses = ["", "new", "accepted", "preparing", "ready", "delivered", "cancelled"];
+  return <AdminShell titleKey="orders">
+    <div className="ad-toolbar">
+      <div className="ad-search"><Search size={16} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder={t("searchOrder")} data-testid="input-orders-search" /></div>
+      <select value={filter} onChange={e => setFilter(e.target.value)} data-testid="select-orders-status">{statuses.map(s => <option key={s} value={s}>{s ? displayStatus(s, lang) : t("allStatuses")}</option>)}</select>
+      <Button kind="soft" testId="button-refresh-orders" onClick={() => q.refetch()}><RefreshCw size={15} />{t("refresh")}</Button>
+    </div>
+    {q.isLoading ? <SkeletonCards /> : q.isError ? <ErrorInline message={errText(q.error)} retry={() => q.refetch()} /> :
+      <div className="ad-card">
+        <div className="ad-card-head"><h2>{t("incomingOrders")}<span className="count">{q.data?.length || 0}</span></h2><span>{t("pricesToman")}</span></div>
+        {q.data?.length ? <div className="ad-list">{q.data.map(o => <article className="ad-row" key={o.id} data-testid={`row-order-${o.id}`}>
+          <span className="ad-ic"><Utensils size={16} /></span>
+          <div className="ad-row-main"><b>{t("room")} {o.roomLabel}</b><small>#{o.id.slice(-7).toUpperCase()} · {fmtDateTime(o.createdAt)}</small></div>
+          <div className="ad-row-items">{o.items.map((i, j) => <span key={j}>{i.quantity} × {tr(i.name, adminLangFromStorage())}{i.notes && <small> · {i.notes}</small>}</span>)}</div>
+          <div className="ad-row-money"><b>{money(o.totalCents, adminLangFromStorage())}</b><small>{t("payment")}: {paymentLabel(o.paymentStatus, adminLangFromStorage())}</small></div>
+          <AdminStatusTag status={o.status} />
+          <div className="ad-row-actions">
+            {primaryNext(o.status) && <button className="ad-next" onClick={() => change(o.id, primaryNext(o.status)!)} data-testid={`button-next-order-${o.id}`}>{displayStatus(primaryNext(o.status)!, lang)}<ArrowLeft size={14} className="flip-x" /></button>}
+            {(nextStatus[o.status]?.length ?? 0) > 1 && <select aria-label={t("updateOrderStatus")} value="" onChange={e => e.target.value && change(o.id, e.target.value)} data-testid={`select-order-status-${o.id}`}><option value="" disabled>•••</option>{nextStatus[o.status].map(x => <option key={x.to} value={x.to}>{displayStatus(x.to, lang)}</option>)}</select>}
+          </div>
+        </article>)}</div>
+          : <Empty message={t("noOrdersMatch")} />}
+      </div>}
+  </AdminShell>;
+}
+
+function ToastHost() {
+  const [items, setItems] = useState<ToastMsg[]>([]);
+  useEffect(() => toastBus.subscribe(t => {
+    setItems(cur => [...cur, t].slice(-3));
+    window.setTimeout(() => setItems(cur => cur.filter(x => x.id !== t.id)), 6000);
+  }), []);
+  if (!items.length) return null;
+  return <div className="ad-toasts" role="status" aria-live="polite">{items.map(t =>
+    <div key={t.id} className={`ad-toast ${t.tone === "error" ? "err" : ""}`}>
       <span>{t.text}</span>
-      <button onClick={()=>setItems(cur=>cur.filter(x=>x.id!==t.id))} aria-label="Dismiss"><X size={15}/></button>
-    </div>)}</div>
+      <button onClick={() => setItems(cur => cur.filter(x => x.id !== t.id))} aria-label="Dismiss"><X size={15} /></button>
+    </div>)}</div>;
 }
-function Modal({title,close,children}:{title:string;close:()=>void;children:React.ReactNode}){const {t}=useAdminI18n();return <div className="modal-shade" onMouseDown={e=>{if(e.target===e.currentTarget)close()}}><section className="modal-card" role="dialog" aria-modal="true"><header><div><p className="eyebrow">SEPANTA MANAGEMENT</p><h2>{title}</h2></div><button onClick={close} className="icon-close" aria-label={t("cancel")}><X size={18}/></button></header>{children}</section></div>}
 
-const requestTypeLabels:Record<string,Record<Lang,string>>={
-  housekeeping:{fa:"نظافت اتاق",en:"Housekeeping",ar:"تنظيف الغرفة"},
-  towels:{fa:"حوله تمیز",en:"Fresh towels",ar:"مناشف نظيفة"},
-  pillows:{fa:"بالش اضافه",en:"Extra pillows",ar:"وسائد إضافية"},
-  blankets:{fa:"پتو",en:"Blanket",ar:"بطانية"},
-  cleaning:{fa:"نظافت عمومی",en:"Cleaning",ar:"تنظيف"},
-  maintenance:{fa:"تعمیرات",en:"Maintenance",ar:"صيانة"},
-  custom:{fa:"درخواست سفارشی",en:"Custom request",ar:"طلب مخصص"},
+function Modal({ title, close, children }: { title: string; close: () => void; children: React.ReactNode }) {
+  const { t } = useAdminI18n();
+  return <div className="ad-shade" onMouseDown={e => { if (e.target === e.currentTarget) close() }}><section className="ad-modal" role="dialog" aria-modal="true">
+    <header className="ad-modal-head"><div><p className="eyebrow">SEPANTA MANAGEMENT</p><h2 className="sp-display">{title}</h2></div><button onClick={close} aria-label={t("cancel")}><X size={17} /></button></header>
+    {children}
+  </section></div>;
+}
+
+const requestTypeLabels: Record<string, Record<Lang, string>> = {
+  housekeeping: { fa: "نظافت اتاق", en: "Housekeeping", ar: "تنظيف الغرفة" },
+  towels: { fa: "حوله تمیز", en: "Fresh towels", ar: "مناشف نظيفة" },
+  pillows: { fa: "بالش اضافه", en: "Extra pillows", ar: "وسائد إضافية" },
+  blankets: { fa: "پتو", en: "Blanket", ar: "بطانية" },
+  cleaning: { fa: "نظافت عمومی", en: "Cleaning", ar: "تنظيف" },
+  maintenance: { fa: "تعمیرات", en: "Maintenance", ar: "صيانة" },
+  custom: { fa: "درخواست سفارشی", en: "Custom request", ar: "طلب مخصص" },
 };
-function displayRequestType(type:string,lang:Lang){return requestTypeLabels[type]?.[lang]||type.replaceAll("_"," ")}
+function displayRequestType(type: string, lang: Lang) { return requestTypeLabels[type]?.[lang] || type.replaceAll("_", " ") }
 // Mirrors the server guard in hotelAdmin.ts — the UI must never offer an illegal move.
 const nextStatus: Record<string, { to: string }[]> = {
   new: [{ to: "accepted" }, { to: "cancelled" }],
@@ -611,69 +755,179 @@ const nextStatus: Record<string, { to: string }[]> = {
   cancelled: [],
 };
 const primaryNext = (status: string) => nextStatus[status]?.[0]?.to ?? null;
-function paymentLabel(status:string,lang:Lang){const labels:Record<string,Record<Lang,string>>={pay_at_hotel_pending:{fa:"پرداخت در محل — در انتظار",en:"Pay at hotel — pending",ar:"الدفع في الفندق — معلّق"},paid:{fa:"پرداخت‌شده",en:"Paid",ar:"مدفوع"},refunded:{fa:"بازگشت داده‌شده",en:"Refunded",ar:"مسترد"}};return labels[status]?.[lang]||status.replaceAll("_"," ")}
-function displayStatus(status:string,lang:Lang){const labels:Record<string,Record<Lang,string>>={new:{fa:"جدید",en:"New",ar:"جديد"},accepted:{fa:"پذیرفته‌شده",en:"Accepted",ar:"مقبول"},preparing:{fa:"در حال آماده‌سازی",en:"Preparing",ar:"قيد التحضير"},ready:{fa:"آماده",en:"Ready",ar:"جاهز"},delivered:{fa:"تحویل‌شده",en:"Delivered",ar:"تم التسليم"},cancelled:{fa:"لغوشده",en:"Cancelled",ar:"ملغي"},assigned:{fa:"ارجاع‌شده",en:"Assigned",ar:"تم الإسناد"},in_progress:{fa:"در حال رسیدگی",en:"In progress",ar:"قيد التنفيذ"},completed:{fa:"تکمیل‌شده",en:"Completed",ar:"مكتمل"}};return labels[status]?.[lang]||status.replaceAll("_"," ")}
-function SkeletonCards(){return <div className="metric-grid">{[1,2,3,4].map(n=><div className="skeleton metric-skeleton" key={n}/>)}</div>}
-// StatusTag: honours the admin language when inside the admin shell.
-function AdminStatusTag({status}:{status:string}){const {lang}=useAdminI18n();return <span className={`status-tag status-${status}`}>{displayStatus(status,lang)}</span>}
-function adminLangFromStorage():Lang{return getAdminLang()}
+function paymentLabel(status: string, lang: Lang) { const labels: Record<string, Record<Lang, string>> = { pay_at_hotel_pending: { fa: "پرداخت در محل — در انتظار", en: "Pay at hotel — pending", ar: "الدفع في الفندق — معلّق" }, charged_to_room: { fa: "به حساب اتاق", en: "Charged to room", ar: "على حساب الغرفة" }, paid: { fa: "پرداخت‌شده", en: "Paid", ar: "مدفوع" }, refunded: { fa: "بازگشت داده‌شده", en: "Refunded", ar: "مسترد" } }; return labels[status]?.[lang] || status.replaceAll("_", " ") }
+function displayStatus(status: string, lang: Lang) { const labels: Record<string, Record<Lang, string>> = { new: { fa: "جدید", en: "New", ar: "جديد" }, accepted: { fa: "پذیرفته‌شده", en: "Accepted", ar: "مقبول" }, preparing: { fa: "در حال آماده‌سازی", en: "Preparing", ar: "قيد التحضير" }, ready: { fa: "آماده", en: "Ready", ar: "جاهز" }, delivered: { fa: "تحویل‌شده", en: "Delivered", ar: "تم التسليم" }, cancelled: { fa: "لغوشده", en: "Cancelled", ar: "ملغي" }, assigned: { fa: "ارجاع‌شده", en: "Assigned", ar: "تم الإسناد" }, in_progress: { fa: "در حال رسیدگی", en: "In progress", ar: "قيد التنفيذ" }, completed: { fa: "تکمیل‌شده", en: "Completed", ar: "مكتمل" } }; return labels[status]?.[lang] || status.replaceAll("_", " ") }
+function SkeletonCards() { return <div className="ad-stats">{[1, 2, 3, 4].map(n => <div className="skeleton metric-skeleton" key={n} />)}</div> }
+function AdminStatusTag({ status }: { status: string }) { const { lang } = useAdminI18n(); return <span className={`ad-status s-${status}`}>{displayStatus(status, lang)}</span> }
+function adminLangFromStorage(): Lang { return getAdminLang() }
 
-function MenuPage(){
- const {t}=useAdminI18n();
- const categories=API.useGetAdminCategories(),products=API.useGetAdminProducts();
- const createCat=API.useCreateAdminCategory(),updateCat=API.useUpdateAdminCategory(),deleteCat=API.useDeleteAdminCategory();
- const createProduct=API.useCreateAdminProduct(),updateProduct=API.useUpdateAdminProduct(),deleteProduct=API.useDeleteAdminProduct(),upload=API.useRequestUploadUrl();
- const qc=useQueryClient(); const [catModal,setCatModal]=useState(false),[editing,setEditing]=useState<MenuProduct|null>(null),[showProduct,setShowProduct]=useState(false),[selectedCat,setSelectedCat]=useState("");
- const [catFa,setCatFa]=useState(""),[catEn,setCatEn]=useState(""),[catAr,setCatAr]=useState(""),[catEditing,setCatEditing]=useState<MenuCategory|null>(null);
- const [form,setForm]=useState({categoryId:"",fa:"",en:"",ar:"",descFa:"",descEn:"",descAr:"",price:"",imageUrl:"",available:true});
- const [uploading,setUploading]=useState(false),[uploadError,setUploadError]=useState("");
- const invalidate=()=>{qc.invalidateQueries({queryKey:API.getGetAdminCategoriesQueryKey()});qc.invalidateQueries({queryKey:API.getGetAdminProductsQueryKey()});qc.invalidateQueries({queryKey:API.getGetMenuQueryKey()})};
- const saveCat=(e:React.FormEvent)=>{e.preventDefault();const data={name:{fa:catFa,en:catEn,ar:catAr},sortOrder:catEditing?.sortOrder??0};const done=()=>{invalidate();setCatModal(false);setCatEditing(null);setCatFa("");setCatEn("");setCatAr("")};if(catEditing)updateCat.mutate({id:catEditing.id,data},{onSuccess:done});else createCat.mutate({data},{onSuccess:done})};
- const openEditCat=(c:MenuCategory)=>{setCatEditing(c);setCatFa(c.name.fa);setCatEn(c.name.en);setCatAr(c.name.ar);setCatModal(true)};
- const openProduct=()=>{setEditing(null);const first=categories.data?.[0]?.id||"";setForm({categoryId:first,fa:"",en:"",ar:"",descFa:"",descEn:"",descAr:"",price:"",imageUrl:"",available:true});setUploadError("");setShowProduct(true)};
- const openEdit=(p:MenuProduct)=>{setEditing(p);setUploadError("");setForm({categoryId:p.categoryId,fa:p.name.fa,en:p.name.en,ar:p.name.ar,descFa:p.description.fa,descEn:p.description.en,descAr:p.description.ar,price:String(Math.round(p.priceCents/100)),imageUrl:p.imageUrl||"",available:p.available});setShowProduct(true)};
- const saveProduct=(e:React.FormEvent)=>{e.preventDefault();const data={categoryId:form.categoryId,name:{fa:form.fa,en:form.en,ar:form.ar},description:{fa:form.descFa,en:form.descEn,ar:form.descAr},priceCents:Math.max(0,Math.round(Number(form.price||0)*100)),available:form.available,imageUrl:form.imageUrl||null};const success=()=>{invalidate();setShowProduct(false)};if(editing)updateProduct.mutate({id:editing.id,data},{onSuccess:success});else createProduct.mutate({data},{onSuccess:success})};
- const uploadImage=(file:File)=>{setUploadError("");if(!["image/jpeg","image/png","image/webp"].includes(file.type)){setUploadError(t("chooseImageError"));return}if(file.size>10*1024*1024){setUploadError(t("imageTooBig"));return}setUploading(true);upload.mutate({data:{name:file.name,size:file.size,contentType:file.type as "image/jpeg"}},{onSuccess:async(v)=>{try{await fetch(v.uploadURL,{method:"PUT",headers:{"Content-Type":file.type},body:file});setForm(f=>({...f,imageUrl:v.objectPath}))}catch{setUploadError(t("uploadFailed"))}finally{setUploading(false)}},onError:()=>{setUploadError(t("uploadFailed"));setUploading(false)}})};
- const items=products.data||[];const cats=categories.data||[];
- return <AdminShell titleKey="menuAdmin"><div className="menu-toolbar"><div><p className="eyebrow">{t("menuEyebrowLine").toUpperCase()}</p><h2 className="inline-heading">{t("menuTitle")}</h2></div><div className="toolbar-actions"><Button kind="soft" testId="button-add-category" onClick={()=>{setCatEditing(null);setCatFa("");setCatEn("");setCatAr("");setCatModal(true)}}><Plus size={16}/>{t("addMenuCategory")}</Button><Button testId="button-add-product" onClick={openProduct}><Plus size={16}/>{t("addProduct")}</Button></div></div><div className="menu-tabs category-strip">{cats.map(c=><button key={c.id} className={selectedCat===c.id?"active":""} onClick={()=>setSelectedCat(selectedCat===c.id?"":c.id)} data-testid={`filter-category-${c.id}`}>{tr(c.name,adminLangFromStorage())}<span>{items.filter(p=>p.categoryId===c.id).length}</span></button>)}</div><div className="category-manage">{cats.map(c=><div className="category-row" key={c.id} data-testid={`category-${c.id}`}><span>{tr(c.name,adminLangFromStorage())}</span><button onClick={()=>openEditCat(c)} data-testid={`button-edit-category-${c.id}`}>{t("edit")}</button><button className="delete-action" onClick={()=>{if(confirm(`${t("deleteCategoryConfirm")} ${c.name.en}`))deleteCat.mutate({id:c.id},{onSuccess:invalidate})}} data-testid={`button-delete-category-${c.id}`}>{t("delete")}</button></div>)}</div>
- {categories.isLoading||products.isLoading?<SkeletonCards/>:categories.isError||products.isError?<ErrorInline message={errText(categories.error||products.error)} retry={()=>{categories.refetch();products.refetch()}}/>:<div className="admin-product-grid">{items.filter(p=>!selectedCat||p.categoryId===selectedCat).map(p=><article className="admin-product" key={p.id} data-testid={`admin-product-${p.id}`}><div className="admin-product-image">{p.imageUrl?<img src={storageSrc(p.imageUrl)} alt={p.name.en}/>:<div className="food-art food-art-2"><div className="food-plate"/></div>}<span className={`status-tag ${p.available?"status-accepted":"status-cancelled"}`}>{p.available?t("available"):t("unavailable")}</span></div><div className="admin-product-info"><div><b>{tr(p.name,adminLangFromStorage())||p.name.en}</b><small>{adminLangFromStorage()==="en"?`${p.name.fa} · ${p.name.ar}`:adminLangFromStorage()==="ar"?`${p.name.fa} · ${p.name.en}`:`${p.name.en} · ${p.name.ar}`}</small></div><strong>{money(p.priceCents,adminLangFromStorage())}</strong><p>{tr(p.description,adminLangFromStorage())||p.description.en||t("noDescription")}</p><div className="card-actions"><button onClick={()=>openEdit(p)} data-testid={`button-edit-product-${p.id}`}><Settings size={14}/>{t("edit")}</button><button className="delete-action" onClick={()=>{if(confirm(`${t("deleteProductConfirm")} ${p.name.en}?`))deleteProduct.mutate({id:p.id},{onSuccess:invalidate})}} data-testid={`button-delete-product-${p.id}`}><X size={14}/>{t("delete")}</button><button className="availability-action" onClick={()=>updateProduct.mutate({id:p.id,data:{categoryId:p.categoryId,name:p.name,description:p.description,priceCents:p.priceCents,available:!p.available,imageUrl:p.imageUrl}},{onSuccess:invalidate})} data-testid={`button-toggle-product-${p.id}`}>{p.available?t("pause"):t("makeAvailable")}</button></div></div></article>)}{!items.length&&<Empty message={t("menuEmpty")}/>}</div>}
- {catModal&&<Modal title={catEditing?t("editCategory"):t("addCategory")} close={()=>setCatModal(false)}><form className="form-stack" onSubmit={saveCat}><Input label={t("persianName")} value={catFa} onChange={setCatFa} testId="input-category-fa" required/><Input label={t("englishName")} value={catEn} onChange={setCatEn} testId="input-category-en" required/><Input label={t("arabicName")} value={catAr} onChange={setCatAr} testId="input-category-ar" required/><div className="modal-actions"><Button kind="soft" testId="button-cancel-category" onClick={()=>setCatModal(false)}>{t("cancel")}</Button><Button testId="button-save-category" type="submit" disabled={createCat.isPending||updateCat.isPending}>{createCat.isPending||updateCat.isPending?t("saving"):t("save")}</Button></div></form></Modal>}
- {showProduct&&<Modal title={editing?t("editProduct"):t("addProduct")} close={()=>setShowProduct(false)}><form className="form-stack product-form" onSubmit={saveProduct}><label className="field"><span>{t("category")}</span><select value={form.categoryId} onChange={e=>setForm({...form,categoryId:e.target.value})} required data-testid="select-product-category">{cats.map(c=><option key={c.id} value={c.id}>{tr(c.name,adminLangFromStorage())}</option>)}</select></label><div className="translation-fields"><Input label={t("persianName")} value={form.fa} onChange={v=>setForm({...form,fa:v})} testId="input-product-fa" required/><Input label={t("englishName")} value={form.en} onChange={v=>setForm({...form,en:v})} testId="input-product-en" required/><Input label={t("arabicName")} value={form.ar} onChange={v=>setForm({...form,ar:v})} testId="input-product-ar" required/></div><div className="translation-fields"><Input label={t("persianDesc")} value={form.descFa} onChange={v=>setForm({...form,descFa:v})} testId="input-description-fa"/><Input label={t("englishDesc")} value={form.descEn} onChange={v=>setForm({...form,descEn:v})} testId="input-description-en"/><Input label={t("arabicDesc")} value={form.descAr} onChange={v=>setForm({...form,descAr:v})} testId="input-description-ar"/></div><div className="form-row"><Input label={t("priceToman")} type="number" value={form.price} onChange={v=>setForm({...form,price:v})} testId="input-product-price" required/><label className="check-field availability-check"><input type="checkbox" checked={form.available} onChange={e=>setForm({...form,available:e.target.checked})} data-testid="input-product-available"/>{t("available")}</label></div><div className="upload-box"><label className="upload-button">{uploading?t("uploading"):t("uploadPhoto")}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{const f=e.target.files?.[0];if(f)uploadImage(f)}} hidden/></label><Input label={t("imageLabel")} value={form.imageUrl} onChange={v=>setForm({...form,imageUrl:v})} testId="input-product-image-url"/>{uploadError&&<p className="upload-error" role="alert" data-testid="status-upload-error">{uploadError}</p>}{form.imageUrl&&<div className="upload-preview"><img src={storageSrc(form.imageUrl)} alt={t("productPreview")}/></div>}</div><div className="modal-actions"><Button kind="soft" testId="button-cancel-product" onClick={()=>setShowProduct(false)}>{t("cancel")}</Button><Button testId="button-save-product" type="submit" disabled={createProduct.isPending||updateProduct.isPending}>{createProduct.isPending||updateProduct.isPending?t("saving"):editing?t("save"):t("createProduct")}</Button></div></form></Modal>}
- </AdminShell>
+function MenuPage() {
+  const { t } = useAdminI18n();
+  const categories = API.useGetAdminCategories(), products = API.useGetAdminProducts();
+  const createCat = API.useCreateAdminCategory(), updateCat = API.useUpdateAdminCategory(), deleteCat = API.useDeleteAdminCategory();
+  const createProduct = API.useCreateAdminProduct(), updateProduct = API.useUpdateAdminProduct(), deleteProduct = API.useDeleteAdminProduct(), upload = API.useRequestUploadUrl();
+  const qc = useQueryClient(); const [catModal, setCatModal] = useState(false), [editing, setEditing] = useState<MenuProduct | null>(null), [showProduct, setShowProduct] = useState(false), [selectedCat, setSelectedCat] = useState("");
+  const [catFa, setCatFa] = useState(""), [catEn, setCatEn] = useState(""), [catAr, setCatAr] = useState(""), [catEditing, setCatEditing] = useState<MenuCategory | null>(null);
+  const [form, setForm] = useState({ categoryId: "", fa: "", en: "", ar: "", descFa: "", descEn: "", descAr: "", price: "", imageUrl: "", available: true });
+  const [uploading, setUploading] = useState(false), [uploadError, setUploadError] = useState("");
+  const invalidate = () => { qc.invalidateQueries({ queryKey: API.getGetAdminCategoriesQueryKey() }); qc.invalidateQueries({ queryKey: API.getGetAdminProductsQueryKey() }); qc.invalidateQueries({ queryKey: API.getGetMenuQueryKey() }) };
+  const saveCat = (e: React.FormEvent) => { e.preventDefault(); const data = { name: { fa: catFa, en: catEn, ar: catAr }, sortOrder: catEditing?.sortOrder ?? 0 }; const done = () => { invalidate(); setCatModal(false); setCatEditing(null); setCatFa(""); setCatEn(""); setCatAr("") }; if (catEditing) updateCat.mutate({ id: catEditing.id, data }, { onSuccess: done }); else createCat.mutate({ data }, { onSuccess: done }) };
+  const openEditCat = (c: MenuCategory) => { setCatEditing(c); setCatFa(c.name.fa); setCatEn(c.name.en); setCatAr(c.name.ar); setCatModal(true) };
+  const openProduct = () => { setEditing(null); const first = categories.data?.[0]?.id || ""; setForm({ categoryId: first, fa: "", en: "", ar: "", descFa: "", descEn: "", descAr: "", price: "", imageUrl: "", available: true }); setUploadError(""); setShowProduct(true) };
+  const openEdit = (p: MenuProduct) => { setEditing(p); setUploadError(""); setForm({ categoryId: p.categoryId, fa: p.name.fa, en: p.name.en, ar: p.name.ar, descFa: p.description.fa, descEn: p.description.en, descAr: p.description.ar, price: String(Math.round(p.priceCents / 100)), imageUrl: p.imageUrl || "", available: p.available }); setShowProduct(true) };
+  const saveProduct = (e: React.FormEvent) => { e.preventDefault(); const data = { categoryId: form.categoryId, name: { fa: form.fa, en: form.en, ar: form.ar }, description: { fa: form.descFa, en: form.descEn, ar: form.descAr }, priceCents: Math.max(0, Math.round(Number(form.price || 0) * 100)), available: form.available, imageUrl: form.imageUrl || null }; const success = () => { invalidate(); setShowProduct(false) }; if (editing) updateProduct.mutate({ id: editing.id, data }, { onSuccess: success }); else createProduct.mutate({ data }, { onSuccess: success }) };
+  const uploadImage = (file: File) => { setUploadError(""); if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) { setUploadError(t("chooseImageError")); return } if (file.size > 10 * 1024 * 1024) { setUploadError(t("imageTooBig")); return } setUploading(true); upload.mutate({ data: { name: file.name, size: file.size, contentType: file.type as "image/jpeg" } }, { onSuccess: async (v) => { try { await fetch(v.uploadURL, { method: "PUT", headers: { "Content-Type": file.type }, body: file }); setForm(f => ({ ...f, imageUrl: v.objectPath })) } catch { setUploadError(t("uploadFailed")) } finally { setUploading(false) } }, onError: () => { setUploadError(t("uploadFailed")); setUploading(false) } }) };
+  const items = products.data || []; const cats = categories.data || [];
+  return <AdminShell titleKey="menuAdmin">
+    <div className="ad-toolbar" style={{ justifyContent: "space-between" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}><p className="eyebrow">{t("menuEyebrowLine").toUpperCase()}</p></div>
+      <div className="ad-row-actions" style={{ margin: 0 }}>
+        <Button kind="soft" testId="button-add-category" onClick={() => { setCatEditing(null); setCatFa(""); setCatEn(""); setCatAr(""); setCatModal(true) }}><Plus size={15} />{t("addMenuCategory")}</Button>
+        <Button testId="button-add-product" onClick={openProduct}><Plus size={15} />{t("addProduct")}</Button>
+      </div>
+    </div>
+    <div className="ad-catbar category-strip">
+      {cats.map(c => <button key={c.id} className={selectedCat === c.id ? "active" : ""} onClick={() => setSelectedCat(selectedCat === c.id ? "" : c.id)} data-testid={`filter-category-${c.id}`}>{tr(c.name, adminLangFromStorage())}<span>{items.filter(p => p.categoryId === c.id).length}</span></button>)}
+    </div>
+    <div className="ad-catmanage category-manage">
+      {cats.map(c => <span key={c.id} data-testid={`category-${c.id}`}>{tr(c.name, adminLangFromStorage())}<button onClick={() => openEditCat(c)} data-testid={`button-edit-category-${c.id}`}>{t("edit")}</button><button className="del delete-action" onClick={() => { if (confirm(`${t("deleteCategoryConfirm")} ${c.name.en}`)) deleteCat.mutate({ id: c.id }, { onSuccess: invalidate }) }} data-testid={`button-delete-category-${c.id}`}>{t("delete")}</button></span>)}
+    </div>
+    {categories.isLoading || products.isLoading ? <SkeletonCards /> : categories.isError || products.isError ? <ErrorInline message={errText(categories.error || products.error)} retry={() => { categories.refetch(); products.refetch() }} /> :
+      <div className="ad-prods admin-product-grid">
+        {items.filter(p => !selectedCat || p.categoryId === selectedCat).map(p => <article className="ad-prod admin-product" key={p.id} data-testid={`admin-product-${p.id}`}>
+          <div className="ad-prod-img admin-product-image">
+            {p.imageUrl ? <img src={storageSrc(p.imageUrl)} alt={p.name.en} /> : <div className="food-art"><div className="food-plate" /></div>}
+            <span className={`ad-status ${p.available ? "s-ready" : "s-cancelled"}`}>{p.available ? t("available") : t("unavailable")}</span>
+          </div>
+          <div className="ad-prod-body admin-product-info">
+            <div className="names"><b>{tr(p.name, adminLangFromStorage()) || p.name.en}</b><small>{adminLangFromStorage() === "en" ? `${p.name.fa} · ${p.name.ar}` : adminLangFromStorage() === "ar" ? `${p.name.fa} · ${p.name.en}` : `${p.name.en} · ${p.name.ar}`}</small></div>
+            <span className="price">{money(p.priceCents, adminLangFromStorage())}</span>
+            <p>{tr(p.description, adminLangFromStorage()) || p.description.en || t("noDescription")}</p>
+            <div className="ad-prod-actions card-actions">
+              <button onClick={() => openEdit(p)} data-testid={`button-edit-product-${p.id}`}><Settings size={13} />{t("edit")}</button>
+              <button className="del delete-action" onClick={() => { if (confirm(`${t("deleteProductConfirm")} ${p.name.en}?`)) deleteProduct.mutate({ id: p.id }, { onSuccess: invalidate }) }} data-testid={`button-delete-product-${p.id}`}><X size={13} />{t("delete")}</button>
+              <button className="availability-action" onClick={() => updateProduct.mutate({ id: p.id, data: { categoryId: p.categoryId, name: p.name, description: p.description, priceCents: p.priceCents, available: !p.available, imageUrl: p.imageUrl } }, { onSuccess: invalidate })} data-testid={`button-toggle-product-${p.id}`}>{p.available ? t("pause") : t("makeAvailable")}</button>
+            </div>
+          </div>
+        </article>)}
+        {!items.length && <Empty message={t("menuEmpty")} />}
+      </div>}
+    {catModal && <Modal title={catEditing ? t("editCategory") : t("addCategory")} close={() => setCatModal(false)}><form className="frm form-stack" onSubmit={saveCat}><Input label={t("persianName")} value={catFa} onChange={setCatFa} testId="input-category-fa" required /><Input label={t("englishName")} value={catEn} onChange={setCatEn} testId="input-category-en" required /><Input label={t("arabicName")} value={catAr} onChange={setCatAr} testId="input-category-ar" required /><div className="ad-modal-actions modal-actions"><Button kind="soft" testId="button-cancel-category" onClick={() => setCatModal(false)}>{t("cancel")}</Button><Button testId="button-save-category" type="submit" disabled={createCat.isPending || updateCat.isPending}>{createCat.isPending || updateCat.isPending ? t("saving") : t("save")}</Button></div></form></Modal>}
+    {showProduct && <Modal title={editing ? t("editProduct") : t("addProduct")} close={() => setShowProduct(false)}><form className="frm form-stack product-form" onSubmit={saveProduct}><label className="field"><span>{t("category")}</span><select value={form.categoryId} onChange={e => setForm({ ...form, categoryId: e.target.value })} required data-testid="select-product-category">{cats.map(c => <option key={c.id} value={c.id}>{tr(c.name, adminLangFromStorage())}</option>)}</select></label><div className="frm-tri translation-fields"><Input label={t("persianName")} value={form.fa} onChange={v => setForm({ ...form, fa: v })} testId="input-product-fa" required /><Input label={t("englishName")} value={form.en} onChange={v => setForm({ ...form, en: v })} testId="input-product-en" required /><Input label={t("arabicName")} value={form.ar} onChange={v => setForm({ ...form, ar: v })} testId="input-product-ar" required /></div><div className="frm-tri translation-fields"><Input label={t("persianDesc")} value={form.descFa} onChange={v => setForm({ ...form, descFa: v })} testId="input-description-fa" /><Input label={t("englishDesc")} value={form.descEn} onChange={v => setForm({ ...form, descEn: v })} testId="input-description-en" /><Input label={t("arabicDesc")} value={form.descAr} onChange={v => setForm({ ...form, descAr: v })} testId="input-description-ar" /></div><div className="frm-row"><Input label={t("priceToman")} type="number" value={form.price} onChange={v => setForm({ ...form, price: v })} testId="input-product-price" required /><label className="check-field availability-check"><input type="checkbox" checked={form.available} onChange={e => setForm({ ...form, available: e.target.checked })} data-testid="input-product-available" />{t("available")}</label></div><div className="upload-box"><label className="upload-btn upload-button">{uploading ? t("uploading") : t("uploadPhoto")}<input type="file" accept="image/jpeg,image/png,image/webp" onChange={e => { const f = e.target.files?.[0]; if (f) uploadImage(f) }} hidden /></label><Input label={t("imageLabel")} value={form.imageUrl} onChange={v => setForm({ ...form, imageUrl: v })} testId="input-product-image-url" />{uploadError && <p className="upload-error" role="alert" data-testid="status-upload-error">{uploadError}</p>}{form.imageUrl && <div className="upload-preview"><img src={storageSrc(form.imageUrl)} alt={t("productPreview")} /></div>}</div><div className="ad-modal-actions modal-actions"><Button kind="soft" testId="button-cancel-product" onClick={() => setShowProduct(false)}>{t("cancel")}</Button><Button testId="button-save-product" type="submit" disabled={createProduct.isPending || updateProduct.isPending}>{createProduct.isPending || updateProduct.isPending ? t("saving") : editing ? t("save") : t("createProduct")}</Button></div></form></Modal>}
+  </AdminShell>;
 }
 
-function RoomsPage(){
- const {t}=useAdminI18n();
- const q=API.useGetAdminRooms(),create=API.useCreateAdminRoom(),update=API.useUpdateAdminRoom(),qr=API.useRegenerateRoomQr();const qc=useQueryClient();
- const [label,setLabel]=useState(""),[modal,setModal]=useState(false),[recentQr,setRecentQr]=useState<{url:string;label:string}|null>(null);
- const reload=()=>{qc.invalidateQueries({queryKey:API.getGetAdminRoomsQueryKey()});qc.invalidateQueries({queryKey:API.getGetAdminDashboardQueryKey()})};
- const add=()=>create.mutate({data:{label,active:true}},{onSuccess:(v)=>{reload();setRecentQr({url:v.qrUrl,label:v.room.label});setLabel("");setModal(false)}});
- const regenerate=(r:HotelRoom)=>{if(!confirm(`${t("newQr")} — ${r.label}\n\n${t("qrRevokeHint")}`))return;qr.mutate({id:r.id},{onSuccess:v=>{reload();setRecentQr({url:v.qrUrl,label:v.room.label})}})};
- const downloadQr=()=>{const svg=document.getElementById("room-qr-svg");if(!svg||!recentQr)return;const blob=new Blob([svg.outerHTML],{type:"image/svg+xml;charset=utf-8"});const url=URL.createObjectURL(blob);const a=document.createElement("a");a.href=url;a.download=`sepanta-room-${recentQr.label.replace(/[^a-z0-9-]/gi,"-")}.svg`;a.click();window.setTimeout(()=>URL.revokeObjectURL(url),1000)};
- const printQr=()=>{if(!recentQr)return;const svg=document.getElementById("room-qr-svg")?.outerHTML;if(!svg)return;const w=window.open("","_blank","width=600,height=700");if(!w)return;const safeLabel=recentQr.label.replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]||""));w.document.write(`<html><head><title>Sepanta room QR</title></head><body style="font-family:sans-serif;text-align:center;padding:48px"><h1>SEPANTA HOTEL</h1><p>Scan for guest services · Room ${safeLabel}</p>${svg}</body></html>`);w.document.close();w.focus();w.print()};
- return <AdminShell titleKey="rooms"><div className="rooms-toolbar"><div><b>{q.data?.length||0} {t("roomsCount")}</b><span>· {t("manageRoomsHint")}</span></div><Button testId="button-create-room" onClick={()=>setModal(true)}><Plus size={16}/>{words[adminLangFromStorage()].addRoom}</Button></div><p className="quiet-note">{t("qrRevokeHint")}</p>{q.isLoading?<SkeletonCards/>:q.isError?<ErrorInline message={errText(q.error)} retry={()=>q.refetch()}/>:<div className="room-grid">{q.data?.map(r=><article className="room-card" key={r.id} data-testid={`card-room-${r.id}`}><div className="room-card-top"><span className="room-icon"><BedDouble size={20}/></span><span className={`status-tag ${r.active?"status-accepted":"status-cancelled"}`}>{r.active?(adminLangFromStorage()==="fa"?"فعال":adminLangFromStorage()==="ar"?"نشط":"Active"):(adminLangFromStorage()==="fa"?"غیرفعال":adminLangFromStorage()==="ar"?"متوقف":"Paused")}</span></div><p className="eyebrow">{t("guestRoom").toUpperCase()}</p><h2>{r.label.replace(/^DEMO\s*[·•]\s*/i,"")}</h2><div className="room-card-actions"><Button kind="quiet" testId={`button-rename-room-${r.id}`} onClick={()=>{const v=window.prompt(t("roomLabel"),r.label)?.trim();if(v&&v!==r.label)update.mutate({id:r.id,data:{label:v,active:r.active}},{onSuccess:reload})}}><Settings size={15}/>{t("edit")}</Button><Button kind="soft" testId={`button-regenerate-qr-${r.id}`} disabled={qr.isPending} onClick={()=>regenerate(r)}><RefreshCw size={15}/>{t("newQr")}</Button><Button kind="quiet" testId={`button-toggle-room-${r.id}`} onClick={()=>update.mutate({id:r.id,data:{label:r.label,active:!r.active}},{onSuccess:reload})}>{r.active?t("pauseRoom"):t("activateRoom")}</Button></div></article>)}</div>}{modal&&<Modal title={t("addGuestRoom")} close={()=>setModal(false)}><div className="form-stack"><Input label={words[adminLangFromStorage()].roomLabel} value={label} onChange={setLabel} placeholder={t("roomLabelPlaceholder")} testId="input-room-label" required/><div className="modal-actions"><Button kind="soft" testId="button-cancel-room" onClick={()=>setModal(false)}>{t("cancel")}</Button><Button testId="button-save-room" disabled={create.isPending||!label.trim()} onClick={add}>{create.isPending?t("creating"):t("createRoomQr")}</Button></div></div></Modal>}{recentQr&&<Modal title={`${t("room")} ${recentQr.label} · ${t("roomQrTitle")}`} close={()=>setRecentQr(null)}><div className="qr-modal"><QRCodeSVG id="room-qr-svg" value={recentQr.url} size={300} level="H" includeMargin/><p>{t("scanHint")}</p><div className="modal-actions"><Button kind="soft" testId="button-close-qr" onClick={()=>setRecentQr(null)}>{t("cancel")}</Button><Button kind="soft" testId="button-download-qr" onClick={downloadQr}><ArrowDownLeft size={16}/>{t("download")}</Button><Button testId="button-print-qr" onClick={printQr}><TicketCheck size={15}/>{t("print")}</Button></div></div></Modal>}</AdminShell>
+function RoomsPage() {
+  const { t } = useAdminI18n();
+  const q = API.useGetAdminRooms(), create = API.useCreateAdminRoom(), update = API.useUpdateAdminRoom(), qr = API.useRegenerateRoomQr(); const qc = useQueryClient();
+  const [label, setLabel] = useState(""), [modal, setModal] = useState(false), [recentQr, setRecentQr] = useState<{ url: string; label: string } | null>(null);
+  const reload = () => { qc.invalidateQueries({ queryKey: API.getGetAdminRoomsQueryKey() }); qc.invalidateQueries({ queryKey: API.getGetAdminDashboardQueryKey() }) };
+  const add = () => create.mutate({ data: { label, active: true } }, { onSuccess: (v) => { reload(); setRecentQr({ url: v.qrUrl, label: v.room.label }); setLabel(""); setModal(false) } });
+  const regenerate = (r: HotelRoom) => { if (!confirm(`${t("newQr")} — ${r.label}\n\n${t("qrRevokeHint")}`)) return; qr.mutate({ id: r.id }, { onSuccess: v => { reload(); setRecentQr({ url: v.qrUrl, label: v.room.label }) } }) };
+  const downloadQr = () => { const svg = document.getElementById("room-qr-svg"); if (!svg || !recentQr) return; const blob = new Blob([svg.outerHTML], { type: "image/svg+xml;charset=utf-8" }); const url = URL.createObjectURL(blob); const a = document.createElement("a"); a.href = url; a.download = `sepanta-room-${recentQr.label.replace(/[^a-z0-9-]/gi, "-")}.svg`; a.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000) };
+  const printQr = () => { if (!recentQr) return; const svg = document.getElementById("room-qr-svg")?.outerHTML; if (!svg) return; const w = window.open("", "_blank", "width=600,height=700"); if (!w) return; const safeLabel = recentQr.label.replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c] || "")); w.document.write(`<html><head><title>Sepanta room QR</title></head><body style="font-family:sans-serif;text-align:center;padding:48px"><h1>SEPANTA HOTEL</h1><p>Scan for guest services · Room ${safeLabel}</p>${svg}</body></html>`); w.document.close(); w.focus(); w.print() };
+  return <AdminShell titleKey="rooms">
+    <div className="ad-toolbar" style={{ justifyContent: "space-between" }}>
+      <b style={{ fontSize: 14 }}>{q.data?.length || 0} {t("roomsCount")} <span style={{ color: "var(--ink-mute)", fontWeight: 600 }}>· {t("manageRoomsHint")}</span></b>
+      <Button testId="button-create-room" onClick={() => setModal(true)}><Plus size={15} />{words[adminLangFromStorage()].addRoom}</Button>
+    </div>
+    <p className="ad-toolbar-note">{t("qrRevokeHint")}</p>
+    {q.isLoading ? <SkeletonCards /> : q.isError ? <ErrorInline message={errText(q.error)} retry={() => q.refetch()} /> :
+      <div className="ad-rooms room-grid">
+        {q.data?.map(r => <article className="ad-room room-card" key={r.id} data-testid={`card-room-${r.id}`}>
+          <div className="ad-room-top"><span className="ad-room-ic"><BedDouble size={19} /></span><span className={`ad-status ${r.active ? "s-ready" : "s-cancelled"}`}>{r.active ? (adminLangFromStorage() === "fa" ? "فعال" : adminLangFromStorage() === "ar" ? "نشط" : "Active") : (adminLangFromStorage() === "fa" ? "غیرفعال" : adminLangFromStorage() === "ar" ? "متوقف" : "Paused")}</span></div>
+          <div><p className="lbl">{t("guestRoom").toUpperCase()}</p><h2>{r.label.replace(/^DEMO\s*[·•]\s*/i, "")}</h2></div>
+          <div className="ad-room-actions room-card-actions">
+            <Button kind="quiet" testId={`button-rename-room-${r.id}`} onClick={() => { const v = window.prompt(t("roomLabel"), r.label)?.trim(); if (v && v !== r.label) update.mutate({ id: r.id, data: { label: v, active: r.active } }, { onSuccess: reload }) }}><Settings size={14} />{t("edit")}</Button>
+            <Button kind="soft" testId={`button-regenerate-qr-${r.id}`} disabled={qr.isPending} onClick={() => regenerate(r)}><RefreshCw size={14} />{t("newQr")}</Button>
+            <Button kind="quiet" testId={`button-toggle-room-${r.id}`} onClick={() => update.mutate({ id: r.id, data: { label: r.label, active: !r.active } }, { onSuccess: reload })}>{r.active ? t("pauseRoom") : t("activateRoom")}</Button>
+          </div>
+        </article>)}
+      </div>}
+    {modal && <Modal title={t("addGuestRoom")} close={() => setModal(false)}><div className="frm form-stack"><Input label={words[adminLangFromStorage()].roomLabel} value={label} onChange={setLabel} placeholder={t("roomLabelPlaceholder")} testId="input-room-label" required /><div className="ad-modal-actions modal-actions"><Button kind="soft" testId="button-cancel-room" onClick={() => setModal(false)}>{t("cancel")}</Button><Button testId="button-save-room" disabled={create.isPending || !label.trim()} onClick={add}>{create.isPending ? t("creating") : t("createRoomQr")}</Button></div></div></Modal>}
+    {recentQr && <Modal title={`${t("room")} ${recentQr.label} · ${t("roomQrTitle")}`} close={() => setRecentQr(null)}><div className="ad-qr qr-modal"><QRCodeSVG id="room-qr-svg" value={recentQr.url} size={300} level="H" includeMargin /><p>{t("scanHint")}</p><div className="ad-modal-actions modal-actions" style={{ justifyContent: "center" }}><Button kind="soft" testId="button-close-qr" onClick={() => setRecentQr(null)}>{t("cancel")}</Button><Button kind="soft" testId="button-download-qr" onClick={downloadQr}><ArrowDownLeft size={15} />{t("download")}</Button><Button testId="button-print-qr" onClick={printQr}><TicketCheck size={14} />{t("print")}</Button></div></div></Modal>}
+  </AdminShell>;
 }
 
-function RequestsPage(){
- const {t,fmtDateTime,lang}=useAdminI18n();
- const [filter,setFilter]=useState(""),[search,setSearch]=useState("");const params=useMemo(()=>({status:filter||undefined,search:search||undefined}),[filter,search]);
- const q=API.useGetAdminRequests(params,{query:{queryKey:API.getGetAdminRequestsQueryKey(params),refetchInterval:10000}}),update=API.useUpdateAdminRequest(),qc=useQueryClient();
- const change=(id:string,status:string,assignedTo?:string)=>update.mutate({id,data:{status:status as "assigned",assignedTo:assignedTo||null}},{onSuccess:()=>{qc.invalidateQueries({queryKey:API.getGetAdminRequestsQueryKey(params)});qc.invalidateQueries({queryKey:API.getGetAdminDashboardQueryKey()})},onError:e=>alert(errText(e))});
- return <AdminShell titleKey="requests"><div className="toolbar"><div className="searchbox"><Search size={17}/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder={t("searchRequest")} data-testid="input-requests-search"/></div><select value={filter} onChange={e=>setFilter(e.target.value)} data-testid="select-requests-status">{["","new","assigned","in_progress","completed","cancelled"].map(s=><option key={s} value={s}>{s?displayStatus(s,adminLangFromStorage()):t("allStatuses")}</option>)}</select><Button kind="soft" testId="button-refresh-requests" onClick={()=>q.refetch()}><RefreshCw size={15}/>{t("refresh")}</Button></div>{q.isLoading?<SkeletonCards/>:q.isError?<ErrorInline message={errText(q.error)} retry={()=>q.refetch()}/>:<div className="request-list">{q.data?.map(r=><article className="request-card" key={r.id} data-testid={`card-request-${r.id}`}><div className="request-mark"><ConciergeBell size={19}/></div><div className="request-info"><div className="request-title"><h3>{displayRequestType(r.type,lang)}</h3><AdminStatusTag status={r.status}/></div><p>{t("room")} {r.roomLabel} · {fmtDateTime(r.createdAt)}</p>{r.details&&<blockquote>{r.details}</blockquote>}<label className="field assigned-field"><span>{t("assignedTo")}</span><input key={r.id+r.assignedTo} defaultValue={r.assignedTo||""} placeholder={t("staffMember")} data-testid={`input-assignee-${r.id}`} onBlur={e=>{if(e.target.value!==(r.assignedTo||""))change(r.id,r.status,e.target.value)}}/></label>{r.history.length>0&&<div className="request-history" data-testid={`history-${r.id}`}><b>{t("history")}</b><ol>{r.history.map((h,i)=><li key={i}><AdminStatusTag status={h.status}/><span>{h.changedBy}</span><small>{fmtDateTime(h.createdAt)}</small></li>)}</ol></div>}</div><select value={r.status} onChange={e=>change(r.id,e.target.value,r.assignedTo||undefined)} aria-label={t("requestStatus")} data-testid={`select-request-status-${r.id}`}>{["new","assigned","in_progress","completed","cancelled"].map(s=><option key={s} value={s}>{displayStatus(s,adminLangFromStorage())}</option>)}</select></article>)}{!q.data?.length&&<Empty message={t("noRequests")}/>}</div>}</AdminShell>
+function RequestsPage() {
+  const { t, fmtDateTime, lang } = useAdminI18n();
+  const [filter, setFilter] = useState(""), [search, setSearch] = useState(""); const params = useMemo(() => ({ status: filter || undefined, search: search || undefined }), [filter, search]);
+  const q = API.useGetAdminRequests(params, { query: { queryKey: API.getGetAdminRequestsQueryKey(params), refetchInterval: 10000 } }), update = API.useUpdateAdminRequest(), qc = useQueryClient();
+  const change = (id: string, status: string, assignedTo?: string) => update.mutate({ id, data: { status: status as "assigned", assignedTo: assignedTo || null } }, { onSuccess: () => { qc.invalidateQueries({ queryKey: API.getGetAdminRequestsQueryKey(params) }); qc.invalidateQueries({ queryKey: API.getGetAdminDashboardQueryKey() }) }, onError: e => alert(errText(e)) });
+  return <AdminShell titleKey="requests">
+    <div className="ad-toolbar">
+      <div className="ad-search"><Search size={16} /><input value={search} onChange={e => setSearch(e.target.value)} placeholder={t("searchRequest")} data-testid="input-requests-search" /></div>
+      <select value={filter} onChange={e => setFilter(e.target.value)} data-testid="select-requests-status">{["", "new", "assigned", "in_progress", "completed", "cancelled"].map(s => <option key={s} value={s}>{s ? displayStatus(s, adminLangFromStorage()) : t("allStatuses")}</option>)}</select>
+      <Button kind="soft" testId="button-refresh-requests" onClick={() => q.refetch()}><RefreshCw size={15} />{t("refresh")}</Button>
+    </div>
+    {q.isLoading ? <SkeletonCards /> : q.isError ? <ErrorInline message={errText(q.error)} retry={() => q.refetch()} /> :
+      <div className="ad-card request-list">
+        <div className="ad-list">
+          {q.data?.map(r => <article className="ad-row request-card" key={r.id} data-testid={`card-request-${r.id}`}>
+            <span className="ad-ic request-mark"><ConciergeBell size={17} /></span>
+            <div className="ad-req-body request-info">
+              <div className="ad-req-title request-title"><h3>{displayRequestType(r.type, lang)}</h3><AdminStatusTag status={r.status} /></div>
+              <span className="ad-req-meta">{t("room")} {r.roomLabel} · {fmtDateTime(r.createdAt)}</span>
+              {r.details && <blockquote className="ad-quote">{r.details}</blockquote>}
+              <label className="ad-assign assigned-field"><span>{t("assignedTo")}</span><input key={r.id + r.assignedTo} defaultValue={r.assignedTo || ""} placeholder={t("staffMember")} data-testid={`input-assignee-${r.id}`} onBlur={e => { if (e.target.value !== (r.assignedTo || "")) change(r.id, r.status, e.target.value) }} /></label>
+              {r.history.length > 0 && <div className="ad-history request-history" data-testid={`history-${r.id}`}><b>{t("history")}</b><ol>{r.history.map((h, i) => <li key={i}><AdminStatusTag status={h.status} /><span>{h.changedBy}</span><small>{fmtDateTime(h.createdAt)}</small></li>)}</ol></div>}
+            </div>
+            <div className="ad-row-actions" style={{ marginInlineStart: "auto" }}>
+              <select value={r.status} onChange={e => change(r.id, e.target.value, r.assignedTo || undefined)} aria-label={t("requestStatus")} data-testid={`select-request-status-${r.id}`}>{["new", "assigned", "in_progress", "completed", "cancelled"].map(s => <option key={s} value={s}>{displayStatus(s, adminLangFromStorage())}</option>)}</select>
+            </div>
+          </article>)}
+          {!q.data?.length && <Empty message={t("noRequests")} />}
+        </div>
+      </div>}
+  </AdminShell>;
 }
 
-function FeedbackPage(){
- const {t,fmtDate}=useAdminI18n();
- const [rating,setRating]=useState("");const params=useMemo(()=>({rating:rating?Number(rating):undefined}),[rating]);
- const q=API.useGetAdminFeedback(params,{query:{queryKey:API.getGetAdminFeedbackQueryKey(params),refetchInterval:20000}});
- return <AdminShell titleKey="feedbackAdmin"><div className="feedback-overview"><div className="feedback-score"><span className="score-star"><Star size={20} fill="currentColor"/></span><div><b>{q.data?.averageHotel?.toFixed(1)||"—"}</b><small>{t("averageStay")}</small></div></div>{[[t("restaurant"),q.data?.averageRestaurant],[t("cleanliness"),q.data?.averageCleanliness],[t("staffLabel"),q.data?.averageStaff]].map(([name,v])=><div className="rating-summary" key={String(name)}><span>{name}</span><b>{typeof v==="number"?v.toFixed(1):"—"}</b><div className="rating-track"><i style={{width:`${Number(v||0)*20}%`}}/></div></div>)}</div><div className="toolbar"><div><h2 className="inline-heading">{t("guestNotes")}</h2></div><select value={rating} onChange={e=>setRating(e.target.value)} data-testid="select-feedback-rating"><option value="">{t("allRatings")}</option>{[5,4,3,2,1].map(n=><option key={n} value={n}>{n} {t("starsSuffix")}</option>)}</select></div>{q.isLoading?<SkeletonCards/>:q.isError?<ErrorInline message={errText(q.error)} retry={()=>q.refetch()}/>:<div className="feedback-list">{q.data?.items?.map(f=><article className="feedback-card" key={f.id} data-testid={`card-feedback-${f.id}`}><div className="feedback-card-top"><div className="feedback-room"><span className="avatar-circle">{f.anonymous?"G":f.roomLabel.slice(-1)}</span><div><b>{f.anonymous?t("anonymousGuest"):`${t("room")} ${f.roomLabel}`}</b><small>{fmtDate(f.createdAt)}</small></div></div><div className="rating-badge"><Star size={14} fill="currentColor"/>{f.hotelRating}.0</div></div>{f.comment?<blockquote>“{f.comment}”</blockquote>:<p className="muted-copy">{t("noComment")}</p>}<div className="feedback-ratings">{[[t("stay"),f.hotelRating],[t("dining"),f.restaurantRating],[t("cleanliness"),f.cleanlinessRating],[t("staffLabel"),f.staffRating]].map(([label,value])=><span key={String(label)}>{label} <b>{value}</b></span>)}</div></article>)}{!q.data?.items?.length&&<Empty message={t("noFeedback")}/>}</div>}</AdminShell>
+function FeedbackPage() {
+  const { t, fmtDate } = useAdminI18n();
+  const [rating, setRating] = useState(""); const params = useMemo(() => ({ rating: rating ? Number(rating) : undefined }), [rating]);
+  const q = API.useGetAdminFeedback(params, { query: { queryKey: API.getGetAdminFeedbackQueryKey(params), refetchInterval: 20000 } });
+  return <AdminShell titleKey="feedbackAdmin">
+    <div className="ad-card" style={{ marginBottom: 16 }}>
+      <div className="ad-fb-head feedback-overview">
+        <div className="ad-fb-score feedback-score"><span className="star score-star"><Star size={20} fill="currentColor" /></span><div><b>{q.data?.averageHotel?.toFixed(1) || "—"}</b><small>{t("averageStay")}</small></div></div>
+        <div className="ad-fb-bars">{[[t("restaurant"), q.data?.averageRestaurant], [t("cleanliness"), q.data?.averageCleanliness], [t("staffLabel"), q.data?.averageStaff]].map(([name, v]) => <div className="ad-fb-bar rating-summary" key={String(name)}><span>{name} <span className="v">{typeof v === "number" ? v.toFixed(1) : "—"}</span></span><div className="ad-fb-track rating-track"><i style={{ width: `${Number(v || 0) * 20}%` }} /></div></div>)}</div>
+      </div>
+    </div>
+    <div className="ad-toolbar" style={{ justifyContent: "space-between" }}>
+      <h2 className="sp-display" style={{ fontSize: 18, color: "var(--pine-900)" }}>{t("guestNotes")}</h2>
+      <select value={rating} onChange={e => setRating(e.target.value)} data-testid="select-feedback-rating"><option value="">{t("allRatings")}</option>{[5, 4, 3, 2, 1].map(n => <option key={n} value={n}>{n} {t("starsSuffix")}</option>)}</select>
+    </div>
+    {q.isLoading ? <SkeletonCards /> : q.isError ? <ErrorInline message={errText(q.error)} retry={() => q.refetch()} /> :
+      <div className="ad-card feedback-list">
+        <div className="ad-list">
+          {q.data?.items?.map(f => <article className="ad-fb-row2 feedback-card" key={f.id} data-testid={`card-feedback-${f.id}`}>
+            <div className="ad-fb-top feedback-card-top">
+              <div className="ad-fb-who feedback-room"><span className="av avatar-circle">{f.anonymous ? "G" : f.roomLabel.slice(-1)}</span><div><b>{f.anonymous ? t("anonymousGuest") : `${t("room")} ${f.roomLabel}`}</b><small>{fmtDate(f.createdAt)}</small></div></div>
+              <span className="ad-fb-badge rating-badge"><Star size={13} fill="currentColor" />{f.hotelRating}.0</span>
+            </div>
+            {f.comment ? <blockquote className="ad-fb-quote">“{f.comment}”</blockquote> : <p className="muted-copy" style={{ color: "var(--ink-mute)", fontSize: 12.5 }}>{t("noComment")}</p>}
+            <div className="ad-fb-scores feedback-ratings">{[[t("stay"), f.hotelRating], [t("dining"), f.restaurantRating], [t("cleanliness"), f.cleanlinessRating], [t("staffLabel"), f.staffRating]].map(([label, value]) => <span key={String(label)}>{label}<b>{value}</b></span>)}</div>
+          </article>)}
+          {!q.data?.items?.length && <Empty message={t("noFeedback")} />}
+        </div>
+      </div>}
+  </AdminShell>;
 }
-function AdminRoute({path,component:Component}:{path:string;component:ComponentType}){return <Route path={path}><AdminGate><Component/></AdminGate></Route>}
-function SignInPage(){return <div className="auth-shell"><div className="auth-brand"><Brand/><Link href="/admin" className="text-link"><ArrowLeft size={15}/> Hotel operations</Link></div><div className="auth-clerk"><p className="eyebrow">SEPANTA · TEAM ACCESS</p><h1>Good to have you back.</h1><p>Sign in to keep every guest experience in good hands.</p><SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} /></div><p className="auth-foot">Sepanta Hotel · Thoughtful service, always.</p></div>}
-function SignUpPage(){return <div className="auth-shell"><div className="auth-brand"><Brand/><Link href="/admin" className="text-link"><ArrowLeft size={15}/> Hotel operations</Link></div><div className="auth-clerk"><p className="eyebrow">SEPANTA · TEAM ACCESS</p><h1>Join the team.</h1><p>Staff accounts are subject to hotel access approval.</p><SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} /></div><p className="auth-foot">Sepanta Hotel · Thoughtful service, always.</p></div>}
-function NotFoundPage(){return <div className="guest-error"><div className="error-mark"><Hotel size={28}/></div><p className="eyebrow">SEPANTA HOTEL</p><h1>Page not found</h1><p>This page seems to have checked out.</p><Link className="btn btn-primary" href="/">Back to guest services</Link></div>}
-function AppRoutes(){return <Switch><Route path="/" component={Guest}/><Route path="/sign-in/*?" component={SignInPage}/><Route path="/sign-up/*?" component={SignUpPage}/><AdminRoute path="/admin/orders" component={OrdersPage}/><AdminRoute path="/admin/menu" component={MenuPage}/><AdminRoute path="/admin/rooms" component={RoomsPage}/><AdminRoute path="/admin/requests" component={RequestsPage}/><AdminRoute path="/admin/feedback" component={FeedbackPage}/><AdminRoute path="/admin" component={Dashboard}/><Route component={NotFoundPage}/></Switch>}
-const clerkAppearance={theme:shadcn,cssLayerName:"clerk",options:{logoPlacement:"inside" as const,logoLinkUrl:basePath||"/",logoImageUrl:`${window.location.origin}${basePath}/logo.svg`},variables:{colorPrimary:"#7c5cff",colorPrimaryForeground:"#ffffff",colorForeground:"#ece9f7",colorMutedForeground:"#9c96bd",colorDanger:"#ff4d6d",colorBackground:"#1a1630",colorInput:"#221d40",colorInputForeground:"#ece9f7",colorNeutral:"#221d40",fontFamily:"Manrope, Vazirmatn, sans-serif",borderRadius:"1rem"},elements:{rootBox:"w-full flex justify-center",cardBox:"rounded-2xl w-[440px] max-w-full overflow-hidden",card:"!shadow-none !border-0 !bg-transparent !rounded-none",footer:"!shadow-none !border-0 !bg-transparent !rounded-none",headerTitle:"text-[#ece9f7] font-bold",headerSubtitle:"text-[#9c96bd]",socialButtonsBlockButtonText:"text-[#ece9f7]",formFieldLabel:"text-[#ece9f7]",footerActionLink:"text-[#b9a8ff]",footerActionText:"text-[#9c96bd]",dividerText:"text-[#8b85ad]",identityPreviewEditButton:"text-[#b9a8ff]",formFieldSuccessText:"text-[#35e0c6]",alertText:"text-[#ece9f7]",logoBox:"mb-4",logoImage:"rounded-lg",socialButtonsBlockButton:"rounded-xl border-[#2c2749]",formButtonPrimary:"rounded-xl bg-[#7c5cff] text-white hover:bg-[#6a4be0]",formFieldInput:"rounded-xl border-[#2c2749] bg-[#221d40] text-[#ece9f7]",footerAction:"text-[#9c96bd]",dividerLine:"bg-[#2c2749]",alert:"rounded-xl",otpCodeFieldInput:"rounded-lg",main:"w-full"}};
-function ClerkCacheInvalidator(){const {addListener}=useClerk();const qc=useQueryClient();const previous=useRef<string|null|undefined>(undefined);useEffect(()=>{const remove=addListener(({user})=>{const next=user?.id??null;if(previous.current!==undefined&&previous.current!==next)qc.clear();previous.current=next});return remove},[addListener,qc]);return null}
-function RoutedApp(){const [,setLocation]=useLocation();return <ClerkProvider publishableKey={clerkPubKey} proxyUrl={clerkProxyUrl} appearance={clerkAppearance} signInUrl={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} localization={{signIn:{start:{title:"Welcome back",subtitle:"Sign in to your hotel account"}},signUp:{start:{title:"Join the Sepanta team",subtitle:"Create your hotel team account"}}}} routerPush={to=>setLocation(stripBase(to))} routerReplace={to=>setLocation(stripBase(to),{replace:true})}><QueryClientProvider client={queryClient}><ClerkCacheInvalidator/><AppRoutes/></QueryClientProvider></ClerkProvider>}
-export default function App(){if(!clerkPubKey)throw new Error("Missing VITE_CLERK_PUBLISHABLE_KEY in .env file");return <QueryClientProvider client={queryClient}><Aurora/><WouterRouter base={basePath}><RoutedApp/></WouterRouter></QueryClientProvider>}
+
+function AdminRoute({ path, component: Component }: { path: string; component: ComponentType }) { return <Route path={path}><AdminGate><Component /></AdminGate></Route> }
+function SignInPage() {
+  return <div className="ad-auth" dir="ltr"><div className="ad-auth-brand"><Brand /><Link href="/admin" className="text-link"><ArrowLeft size={14} className="flip-x" /> Hotel operations</Link></div>
+    <div className="ad-auth-clerk"><p className="eyebrow">SEPANTA · TEAM ACCESS</p><h1>Good to have you back.</h1><p>Sign in to keep every guest experience in good hands.</p><SignIn routing="path" path={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} /></div>
+    <p className="ad-auth-foot">Sepanta Hotel · Thoughtful service, always.</p></div>;
+}
+function SignUpPage() {
+  return <div className="ad-auth" dir="ltr"><div className="ad-auth-brand"><Brand /><Link href="/admin" className="text-link"><ArrowLeft size={14} className="flip-x" /> Hotel operations</Link></div>
+    <div className="ad-auth-clerk"><p className="eyebrow">SEPANTA · TEAM ACCESS</p><h1>Join the team.</h1><p>Staff accounts are subject to hotel access approval.</p><SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} /></div>
+    <p className="ad-auth-foot">Sepanta Hotel · Thoughtful service, always.</p></div>;
+}
+function NotFoundPage() { return <div className="sp-app"><div className="sp-err"><div className="sp-err-mark"><Hotel size={26} /></div><p className="eyebrow">SEPANTA HOTEL</p><h1 className="sp-display">Page not found</h1><p>This page seems to have checked out.</p><Link className="sp-btn sp-btn-gold" style={{ marginTop: 18 }} href="/">Back to guest services</Link></div></div> }
+function AppRoutes() { return <Switch><Route path="/" component={Guest} /><Route path="/sign-in/*?" component={SignInPage} /><Route path="/sign-up/*?" component={SignUpPage} /><AdminRoute path="/admin/orders" component={OrdersPage} /><AdminRoute path="/admin/menu" component={MenuPage} /><AdminRoute path="/admin/rooms" component={RoomsPage} /><AdminRoute path="/admin/requests" component={RequestsPage} /><AdminRoute path="/admin/feedback" component={FeedbackPage} /><AdminRoute path="/admin" component={Dashboard} /><Route component={NotFoundPage} /></Switch> }
+const clerkAppearance = { theme: shadcn, cssLayerName: "clerk", options: { logoPlacement: "inside" as const, logoLinkUrl: basePath || "/", logoImageUrl: `${window.location.origin}${basePath}/logo.svg` }, variables: { colorPrimary: "#174133", colorPrimaryForeground: "#f7f4ea", colorForeground: "#14291f", colorMutedForeground: "#68806f", colorDanger: "#b4553f", colorBackground: "#f7f4ea", colorInput: "#fbf9f2", colorInputForeground: "#14291f", colorNeutral: "#ece7d6", fontFamily: "Manrope, Vazirmatn, sans-serif", borderRadius: "1rem" }, elements: { rootBox: "w-full flex justify-center", cardBox: "rounded-2xl w-[440px] max-w-full overflow-hidden", card: "!shadow-none !border-0 !bg-transparent !rounded-none", footer: "!shadow-none !border-0 !bg-transparent !rounded-none", headerTitle: "text-[#14291f] font-bold", headerSubtitle: "text-[#68806f]", socialButtonsBlockButtonText: "text-[#14291f]", formFieldLabel: "text-[#14291f]", footerActionLink: "text-[#a8842f]", footerActionText: "text-[#68806f]", dividerText: "text-[#68806f]", identityPreviewEditButton: "text-[#a8842f]", formFieldSuccessText: "text-[#2e7d5b]", alertText: "text-[#14291f]", logoBox: "mb-4", logoImage: "rounded-lg", socialButtonsBlockButton: "rounded-xl border-[#e0dccc]", formButtonPrimary: "rounded-xl bg-[#174133] text-[#f7f4ea] hover:bg-[#11352a]", formFieldInput: "rounded-xl border-[#e0dccc] bg-[#fbf9f2] text-[#14291f]", footerAction: "text-[#68806f]", dividerLine: "bg-[#e0dccc]", alert: "rounded-xl", otpCodeFieldInput: "rounded-lg", main: "w-full" } };
+function ClerkCacheInvalidator() { const { addListener } = useClerk(); const qc = useQueryClient(); const previous = useRef<string | null | undefined>(undefined); useEffect(() => { const remove = addListener(({ user }) => { const next = user?.id ?? null; if (previous.current !== undefined && previous.current !== next) qc.clear(); previous.current = next }); return remove }, [addListener, qc]); return null }
+function RoutedApp() { const [, setLocation] = useLocation(); return <ClerkProvider publishableKey={clerkPubKey} proxyUrl={clerkProxyUrl} appearance={clerkAppearance} signInUrl={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} localization={{ signIn: { start: { title: "Welcome back", subtitle: "Sign in to your hotel account" } }, signUp: { start: { title: "Join the Sepanta team", subtitle: "Create your hotel team account" } } } } routerPush={to => setLocation(stripBase(to))} routerReplace={to => setLocation(stripBase(to), { replace: true })}><QueryClientProvider client={queryClient}><ClerkCacheInvalidator /><AppRoutes /></QueryClientProvider></ClerkProvider> }
+export default function App() { if (!clerkPubKey) throw new Error("Missing VITE_CLERK_PUBLISHABLE_KEY in .env file"); return <QueryClientProvider client={queryClient}><WouterRouter base={basePath}><RoutedApp /></WouterRouter></QueryClientProvider> }
