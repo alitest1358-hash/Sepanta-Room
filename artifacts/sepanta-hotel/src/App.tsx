@@ -8,6 +8,16 @@ import * as API from "@workspace/api-client-react";
 import type { MenuProduct, MenuCategory, HotelRoom } from "@workspace/api-client-react";
 import { Activity, ArrowDownLeft, ArrowLeft, ArrowRight, BedDouble, Check, ChefHat, ChevronDown, CircleHelp, Clock3, Coffee, ConciergeBell, DoorOpen, Globe2, Heart, Home as HomeIcon, Hotel, ImagePlus, LogOut, Menu as MenuIcon, MessageSquareText, Minus, PackageCheck, Plus, RefreshCw, Search, Send, Settings, ShieldCheck, ShoppingBag, Sparkles, Star, TicketCheck, Utensils, X } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
+import { motion, AnimatePresence } from "framer-motion";
+
+// Cinematic page transition: soft rise with a spring settle.
+const pageMotion = {
+  initial: { opacity: 0, y: 28, scale: 0.985 },
+  animate: { opacity: 1, y: 0, scale: 1 },
+  exit: { opacity: 0, y: -18, scale: 0.985 },
+  transition: { duration: 0.42, ease: [0.22, 1, 0.36, 1] as [number, number, number, number] },
+};
+const Aurora = () => <div className="aurora" aria-hidden="true"><i/><i/><i/></div>;
 
 // Toast bus: admin mutations report errors politely instead of window.alert().
 type ToastMsg = { id: number; text: string; tone: "error" | "success" };
@@ -100,13 +110,14 @@ function Guest() {
   const roomNo=localDigits(room.data?.label?.replace(/^DEMO · /,"").replace(/^Room\s*/i,"")||"",lang);
   const L=(fa:string,ar:string,en:string)=>lang==="fa"?fa:lang==="ar"?ar:en;
 
-  if(token.length<40)return <div className="guest-wrap" dir={dir(lang)}><header className="guest-top"><Brand/><LanguagePicker lang={lang} setLang={setLocale}/></header><main className="guest-error"><div className="error-mark"><DoorOpen size={26}/></div><p className="error-eyebrow">SEPANTA HOTEL</p><h1>{t.welcome}</h1><p>{t.unavailable}</p><small>{L("برای شروع، کد QR اتاق را اسکن کنید.","امسح رمز QR الموجود في غرفتك للبدء.","Scan the room QR code to get started.")}</small></main></div>;
-  if(room.isLoading||menu.isLoading)return <div className="guest-wrap" dir={dir(lang)}><header className="guest-top"><Brand/><LanguagePicker lang={lang} setLang={setLocale}/></header><div className="skeleton-page"><div className="skeleton sk-hero"/><div className="skeleton sk-line"/><div className="skeleton sk-line short"/><div className="skeleton-grid"><div className="skeleton"/><div className="skeleton"/></div></div></div>;
-  if(room.isError||menu.isError)return <div className="guest-wrap" dir={dir(lang)}><header className="guest-top"><Brand/><LanguagePicker lang={lang} setLang={setLocale}/></header><div className="guest-error"><p>{errText(room.error||menu.error)}</p><Button testId="button-retry-guest" onClick={()=>{room.refetch();menu.refetch()}}>{t.tryAgain}</Button></div></div>;
+  if(token.length<40)return <div className="guest-wrap" dir={dir(lang)}><Aurora/><header className="guest-top"><Brand/><LanguagePicker lang={lang} setLang={setLocale}/></header><main className="guest-error"><div className="error-mark"><DoorOpen size={26}/></div><p className="error-eyebrow">SEPANTA HOTEL</p><h1>{t.welcome}</h1><p>{t.unavailable}</p><small>{L("برای شروع، کد QR اتاق را اسکن کنید.","امسح رمز QR الموجود في غرفتك للبدء.","Scan the room QR code to get started.")}</small></main></div>;
+  if(room.isLoading||menu.isLoading)return <div className="guest-wrap" dir={dir(lang)}><Aurora/><header className="guest-top"><Brand/><LanguagePicker lang={lang} setLang={setLocale}/></header><div className="skeleton-page"><div className="skeleton sk-hero"/><div className="skeleton sk-line"/><div className="skeleton sk-line short"/><div className="skeleton-grid"><div className="skeleton"/><div className="skeleton"/></div></div></div>;
+  if(room.isError||menu.isError)return <div className="guest-wrap" dir={dir(lang)}><Aurora/><header className="guest-top"><Brand/><LanguagePicker lang={lang} setLang={setLocale}/></header><div className="guest-error"><p>{errText(room.error||menu.error)}</p><Button testId="button-retry-guest" onClick={()=>{room.refetch();menu.refetch()}}>{t.tryAgain}</Button></div></div>;
 
   const sp=sheetProduct?products.find(p=>p.id===sheetProduct):null;
 
   return <div className="guest-wrap gw" dir={dir(lang)} data-testid="guest-experience">
+    <Aurora/>
     <header className="gw-top">
       <div className="gw-brand">
         <b>Sepanta</b>
@@ -118,8 +129,10 @@ function Guest() {
     <main className="gw-main">
       {notice&&<div className={`gw-notice ${/error|خطا|تعذر|429|too many/i.test(notice)?"is-error":""}`} role="status" data-testid="status-guest-notice"><span>{notice}</span><button onClick={()=>setNotice("")} aria-label="Dismiss"><X size={15}/></button></div>}
 
+      <AnimatePresence mode="wait" initial={false}>
+
       {/* ── HOME / HUB ─────────────────────────────────────────────── */}
-      {section==="home"&&<>
+      {section==="home"&&<motion.section className="hub-scene" key="home" {...pageMotion}>
         <section className="hub-card">
           <figure className="hub-photo">
             <img src={hotelImg("facade")} alt={L("نمای هتل سپنتا","واجهة فندق سبنتا","Sepanta Hotel entrance")} fetchPriority="high" width={721} height={1120}/>
@@ -146,10 +159,10 @@ function Guest() {
             {submitted&&<button className="hub-inline" onClick={()=>setSection("track")} data-testid="home-track-inline"><PackageCheck size={17}/><span>{L("پیگیری سفارش","تتبع الطلب","Track your order")}</span><ArrowLeft size={15} className="dir-flip"/></button>}
           </div>
         </section>
-      </>}
+      </motion.section>}
 
       {/* ── MENU ───────────────────────────────────────────────────── */}
-      {section==="menu"&&<section className="eat">
+      {section==="menu"&&<motion.section className="eat" key="menu" {...pageMotion}>
         <div className="eat-head">
           <button className="eat-back" onClick={()=>setSection("home")} aria-label={L("بازگشت","رجوع","Back")}><ArrowLeft size={18} className="dir-flip"/></button>
           <h1 className="sp-display">{L("رستوران","المطعم","Restaurant")}</h1>
@@ -175,10 +188,10 @@ function Guest() {
           </button>)}
         </div>}
         {!products.some(p=>p.categoryId===selectedCategory)&&<Empty message={t.empty}/>}
-      </section>}
+      </motion.section>}
 
       {/* ── SERVICES ───────────────────────────────────────────────── */}
-      {section==="services"&&<section className="svc">
+      {section==="services"&&<motion.section className="svc" key="services" {...pageMotion}>
         <div className="eat-head">
           <button className="eat-back" onClick={()=>setSection("home")} aria-label={L("بازگشت","رجوع","Back")}><ArrowLeft size={18} className="dir-flip"/></button>
           <h1 className="sp-display">{L("خدمات اتاق","خدمات الغرفة","Room service")}</h1>
@@ -194,10 +207,10 @@ function Guest() {
         <label className="svc-note"><span>{L("یادداشت برای تیم (اختیاری)","ملاحظة للفريق (اختياري)","Note for staff (optional)")}</span><textarea rows={3} value={details} onChange={e=>setDetails(e.target.value)} placeholder={L("در صورت نیاز توضیح دهید…","أضف تفاصيل إن لزم…","Anything that helps…")} data-testid="input-service-details"/></label>
         <Button testId="button-send-service" disabled={service.isPending} onClick={submitService}>{service.isPending?t.loading:L("ثبت درخواست","إرسال الطلب","Send request")}<Send size={16}/></Button>
         {notice&&<p className="svc-status" role="status">{notice}</p>}
-      </section>}
+      </motion.section>}
 
       {/* ── FEEDBACK ───────────────────────────────────────────────── */}
-      {section==="feedback"&&<section className="fb">
+      {section==="feedback"&&<motion.section className="fb" key="feedback" {...pageMotion}>
         <div className="eat-head">
           <button className="eat-back" onClick={()=>setSection("home")} aria-label={L("بازگشت","رجوع","Back")}><ArrowLeft size={18} className="dir-flip"/></button>
           <h1 className="sp-display">{L("اقامتتان چطور بود؟","كيف كانت إقامتك؟","How was your stay?")}</h1>
@@ -212,10 +225,10 @@ function Guest() {
         <label className="svc-note"><span>{L("چیزی برای گفتن دارید؟","هل من ملاحظات؟","Tell us a little more")}</span><textarea rows={4} value={comment} onChange={e=>setComment(e.target.value)} data-testid="input-feedback-comment"/></label>
         <label className="fb-anon"><input type="checkbox" checked={anonymous} onChange={e=>setAnonymous(e.target.checked)} data-testid="input-feedback-anonymous"/><span>{L("ارسال ناشناس","إرسال مجهول","Send anonymously")}</span></label>
         <Button testId="button-submit-feedback" disabled={feedback.isPending} onClick={submitRating}>{feedback.isPending?t.loading:L("ارسال بازخورد","إرسال التقييم","Send feedback")}<ArrowLeft size={16} className="dir-flip"/></Button>
-      </section>}
+      </motion.section>}
 
       {/* ── TRACK ──────────────────────────────────────────────────── */}
-      {section==="track"&&<section className="trk">
+      {section==="track"&&<motion.section className="trk" key="track" {...pageMotion}>
         {track.isLoading?<div className="skeleton sk-line"/>:track.isError?<ErrorInline message={errText(track.error)} retry={()=>track.refetch()}/>:<>
           <p className="trk-eyebrow">{L("پیگیری سفارش · اتاق","تتبع الطلب · غرفة","Order status · Room")} {roomNo}</p>
           <h1 className="trk-title sp-display">{track.data?.status==="cancelled"?L("این سفارش لغو شد.","تم إلغاء هذا الطلب.","This order was cancelled.")
@@ -238,10 +251,10 @@ function Guest() {
           <div className="trk-total"><span>{t.total}</span><b>{money(track.data?.totalCents||0,lang)}</b></div>
           <button className="trk-back" onClick={()=>setSection("menu")}>{L("سفارش دیگر","اطلب مرة أخرى","Order something else")}</button>
         </>}
-      </section>}
+      </motion.section>}
 
       {/* ── ROOM ───────────────────────────────────────────────────── */}
-      {section==="room"&&<section className="rm">
+      {section==="room"&&<motion.section className="rm" key="room" {...pageMotion}>
         <div className="eat-head">
           <button className="eat-back" onClick={()=>setSection("home")} aria-label={L("بازگشت","رجوع","Back")}><ArrowLeft size={18} className="dir-flip"/></button>
           <h1 className="sp-display">{L("اتاق شما","غرفتك","Your room")}</h1>
@@ -258,7 +271,9 @@ function Guest() {
           <div><dt>{L("سرویس غذا","خدمة الطعام","Dining")}</dt><dd className="num">07:00 — 23:30</dd></div>
           <div><dt>{L("پذیرش","الاستقبال","Reception")}</dt><dd>{L("۲۴ ساعته","٢٤ ساعة","24 / 7")}</dd></div>
         </dl>
-      </section>}
+      </motion.section>}
+
+      </AnimatePresence>
 
       <footer className="gw-foot"><span>Sepanta</span><small>{L("میزبان شما","مضيفكم","Your host")}</small></footer>
     </main>
@@ -534,7 +549,7 @@ function AdminShell({children,titleKey}:{children:React.ReactNode;titleKey:"dash
   const subMap:{[k in "dashboard"|"orders"|"menuAdmin"|"rooms"|"requests"|"feedbackAdmin"]:AdminWordKey}={dashboard:"overviewSub",orders:"ordersSub",menuAdmin:"menuSub",rooms:"roomsSub",requests:"requestsSub",feedbackAdmin:"feedbackSub"};
   const localeTitle=i18n.t(titleMap[titleKey]);
   const localeSub=i18n.t(subMap[titleKey]);
-  return <div className="admin-app" dir={dir(adminLang)}><aside className={`admin-sidebar ${mobile?"open":""}`}><div className="side-brand"><div className="brand"><span className="brand-mark"><Hotel size={19}/></span><span>Sepanta</span></div><span className="console-tag">HOTEL CONSOLE</span><span className="hotel-live"><span className="status-dot"/> {i18n.t("operationsLive").toUpperCase()}</span></div><div className="side-label">{i18n.t("workspace")}</div><nav className="side-nav">{navItems.map(([path,key,Icon])=><Link href={path} key={path} onClick={()=>setMobile(false)} className={`side-link ${location===path?"active":""}`} data-testid={`nav-${key}`}><Icon size={18}/><span>{words[adminLang][key]}</span>{key==="orders"&&<span className="nav-pulse"/>}</Link>)}</nav><div className="side-bottom"><div className="side-help"><div className="help-icon"><Sparkles size={17}/></div><b>{i18n.t("needHand")}</b><span>{i18n.t("teamReady")}</span></div><div className="staff-profile"><div className="staff-avatar">{user?.firstName?.[0]||"S"}</div><div><b>{user?.fullName||i18n.t("staffFallback")}</b><small>{user?.primaryEmailAddress?.emailAddress||i18n.t("staffAccount")}</small></div></div></div></aside><div className="admin-content"><header className="admin-header"><button className="mobile-menu" onClick={()=>setMobile(!mobile)} aria-label={i18n.t("openNavigation")} data-testid="button-mobile-navigation"><MenuIcon size={21}/></button><div className="breadcrumbs">Sepanta <ArrowRight size={12}/> <span>{localeTitle}</span></div><div className="header-actions"><LanguagePicker lang={adminLang} setLang={sendLang}/><span className="header-date"><span className="status-dot"/> {i18n.t("shiftLive")}</span><div className="header-avatar" title={user?.fullName||i18n.t("staffFallback")}>{user?.firstName?.[0]||"S"}</div><LogoutControl/></div></header><ToastHost/><main className="admin-main"><div className="page-intro"><div><p className="eyebrow">{i18n.t("hotelOperations").toUpperCase()} / {localeTitle.toUpperCase()}</p><h1>{localeTitle}</h1><p>{localeSub}</p></div><div className="intro-date"><span>SEPANTA HOTEL</span><small>{i18n.t("hospitalityDetail")}</small></div></div>{children}</main></div></div>
+  return <div className="admin-app" dir={dir(adminLang)}><aside className={`admin-sidebar ${mobile?"open":""}`}><div className="side-brand"><div className="brand"><span className="brand-mark"><Hotel size={19}/></span><span>Sepanta</span></div><span className="console-tag">HOTEL CONSOLE</span><span className="hotel-live"><span className="status-dot"/> {i18n.t("operationsLive").toUpperCase()}</span></div><div className="side-label">{i18n.t("workspace")}</div><nav className="side-nav">{navItems.map(([path,key,Icon])=><Link href={path} key={path} onClick={()=>setMobile(false)} className={`side-link ${location===path?"active":""}`} data-testid={`nav-${key}`}><Icon size={18}/><span>{words[adminLang][key]}</span>{key==="orders"&&<span className="nav-pulse"/>}</Link>)}</nav><div className="side-bottom"><div className="side-help"><div className="help-icon"><Sparkles size={17}/></div><b>{i18n.t("needHand")}</b><span>{i18n.t("teamReady")}</span></div><div className="staff-profile"><div className="staff-avatar">{user?.firstName?.[0]||"S"}</div><div><b>{user?.fullName||i18n.t("staffFallback")}</b><small>{user?.primaryEmailAddress?.emailAddress||i18n.t("staffAccount")}</small></div></div></div></aside><div className="admin-content"><header className="admin-header"><button className="mobile-menu" onClick={()=>setMobile(!mobile)} aria-label={i18n.t("openNavigation")} data-testid="button-mobile-navigation"><MenuIcon size={21}/></button><div className="breadcrumbs">Sepanta <ArrowRight size={12}/> <span>{localeTitle}</span></div><div className="header-actions"><LanguagePicker lang={adminLang} setLang={sendLang}/><span className="header-date"><span className="status-dot"/> {i18n.t("shiftLive")}</span><div className="header-avatar" title={user?.fullName||i18n.t("staffFallback")}>{user?.firstName?.[0]||"S"}</div><LogoutControl/></div></header><ToastHost/><main className="admin-main"><motion.div key={location} initial={{opacity:0,y:22}} animate={{opacity:1,y:0}} transition={{duration:.45, ease:[0.22,1,0.36,1]}}><div className="page-intro"><div><p className="eyebrow">{i18n.t("hotelOperations").toUpperCase()} / {localeTitle.toUpperCase()}</p><h1>{localeTitle}</h1><p>{localeSub}</p></div><div className="intro-date"><span>SEPANTA HOTEL</span><small>{i18n.t("hospitalityDetail")}</small></div></div>{children}</motion.div></main></div></div>
 }
 function LogoutControl(){const {signOut}=useClerk();const {t}=useAdminI18n();return <button className="logout-button" onClick={()=>signOut({redirectUrl:basePath||"/"})} title={words.en.signOut} data-testid="button-sign-out"><LogOut size={16}/></button>}
 
@@ -658,7 +673,7 @@ function SignInPage(){return <div className="auth-shell"><div className="auth-br
 function SignUpPage(){return <div className="auth-shell"><div className="auth-brand"><Brand/><Link href="/admin" className="text-link"><ArrowLeft size={15}/> Hotel operations</Link></div><div className="auth-clerk"><p className="eyebrow">SEPANTA · TEAM ACCESS</p><h1>Join the team.</h1><p>Staff accounts are subject to hotel access approval.</p><SignUp routing="path" path={`${basePath}/sign-up`} signInUrl={`${basePath}/sign-in`} /></div><p className="auth-foot">Sepanta Hotel · Thoughtful service, always.</p></div>}
 function NotFoundPage(){return <div className="guest-error"><div className="error-mark"><Hotel size={28}/></div><p className="eyebrow">SEPANTA HOTEL</p><h1>Page not found</h1><p>This page seems to have checked out.</p><Link className="btn btn-primary" href="/">Back to guest services</Link></div>}
 function AppRoutes(){return <Switch><Route path="/" component={Guest}/><Route path="/sign-in/*?" component={SignInPage}/><Route path="/sign-up/*?" component={SignUpPage}/><AdminRoute path="/admin/orders" component={OrdersPage}/><AdminRoute path="/admin/menu" component={MenuPage}/><AdminRoute path="/admin/rooms" component={RoomsPage}/><AdminRoute path="/admin/requests" component={RequestsPage}/><AdminRoute path="/admin/feedback" component={FeedbackPage}/><AdminRoute path="/admin" component={Dashboard}/><Route component={NotFoundPage}/></Switch>}
-const clerkAppearance={theme:shadcn,cssLayerName:"clerk",options:{logoPlacement:"inside" as const,logoLinkUrl:basePath||"/",logoImageUrl:`${window.location.origin}${basePath}/logo.svg`},variables:{colorPrimary:"#16a34a",colorPrimaryForeground:"#052e16",colorForeground:"#0e1430",colorMutedForeground:"#5b6478",colorDanger:"#a3302f",colorBackground:"#ffffff",colorInput:"#ffffff",colorInputForeground:"#0e1430",colorNeutral:"#0e1430",fontFamily:"Manrope, Vazirmatn, sans-serif",borderRadius:"1rem"},elements:{rootBox:"w-full flex justify-center",cardBox:"bg-white rounded-2xl w-[440px] max-w-full overflow-hidden border border-[#e8e2d6]",card:"!shadow-none !border-0 !bg-transparent !rounded-none",footer:"!shadow-none !border-0 !bg-transparent !rounded-none",headerTitle:"text-[#0e1430] font-bold",headerSubtitle:"text-[#5b6478]",socialButtonsBlockButtonText:"text-[#0e1430]",formFieldLabel:"text-[#0e1430]",footerActionLink:"text-[#166534]",footerActionText:"text-[#5b6478]",dividerText:"text-[#5b6478]",identityPreviewEditButton:"text-[#166534]",formFieldSuccessText:"text-[#166534]",alertText:"text-[#0e1430]",logoBox:"mb-4",logoImage:"rounded-lg",socialButtonsBlockButton:"rounded-xl border-[#e8e2d6]",formButtonPrimary:"rounded-xl bg-[#16a34a] text-[#052e16] hover:bg-[#15803d] hover:text-white",formFieldInput:"rounded-xl border-[#e8e2d6]",footerAction:"text-[#5b6478]",dividerLine:"bg-[#e8e2d6]",alert:"rounded-xl",otpCodeFieldInput:"rounded-lg",main:"w-full"}};
+const clerkAppearance={theme:shadcn,cssLayerName:"clerk",options:{logoPlacement:"inside" as const,logoLinkUrl:basePath||"/",logoImageUrl:`${window.location.origin}${basePath}/logo.svg`},variables:{colorPrimary:"#7c5cff",colorPrimaryForeground:"#ffffff",colorForeground:"#ece9f7",colorMutedForeground:"#9c96bd",colorDanger:"#ff4d6d",colorBackground:"#1a1630",colorInput:"#221d40",colorInputForeground:"#ece9f7",colorNeutral:"#221d40",fontFamily:"Manrope, Vazirmatn, sans-serif",borderRadius:"1rem"},elements:{rootBox:"w-full flex justify-center",cardBox:"rounded-2xl w-[440px] max-w-full overflow-hidden",card:"!shadow-none !border-0 !bg-transparent !rounded-none",footer:"!shadow-none !border-0 !bg-transparent !rounded-none",headerTitle:"text-[#ece9f7] font-bold",headerSubtitle:"text-[#9c96bd]",socialButtonsBlockButtonText:"text-[#ece9f7]",formFieldLabel:"text-[#ece9f7]",footerActionLink:"text-[#b9a8ff]",footerActionText:"text-[#9c96bd]",dividerText:"text-[#8b85ad]",identityPreviewEditButton:"text-[#b9a8ff]",formFieldSuccessText:"text-[#35e0c6]",alertText:"text-[#ece9f7]",logoBox:"mb-4",logoImage:"rounded-lg",socialButtonsBlockButton:"rounded-xl border-[#2c2749]",formButtonPrimary:"rounded-xl bg-[#7c5cff] text-white hover:bg-[#6a4be0]",formFieldInput:"rounded-xl border-[#2c2749] bg-[#221d40] text-[#ece9f7]",footerAction:"text-[#9c96bd]",dividerLine:"bg-[#2c2749]",alert:"rounded-xl",otpCodeFieldInput:"rounded-lg",main:"w-full"}};
 function ClerkCacheInvalidator(){const {addListener}=useClerk();const qc=useQueryClient();const previous=useRef<string|null|undefined>(undefined);useEffect(()=>{const remove=addListener(({user})=>{const next=user?.id??null;if(previous.current!==undefined&&previous.current!==next)qc.clear();previous.current=next});return remove},[addListener,qc]);return null}
 function RoutedApp(){const [,setLocation]=useLocation();return <ClerkProvider publishableKey={clerkPubKey} proxyUrl={clerkProxyUrl} appearance={clerkAppearance} signInUrl={`${basePath}/sign-in`} signUpUrl={`${basePath}/sign-up`} localization={{signIn:{start:{title:"Welcome back",subtitle:"Sign in to your hotel account"}},signUp:{start:{title:"Join the Sepanta team",subtitle:"Create your hotel team account"}}}} routerPush={to=>setLocation(stripBase(to))} routerReplace={to=>setLocation(stripBase(to),{replace:true})}><QueryClientProvider client={queryClient}><ClerkCacheInvalidator/><AppRoutes/></QueryClientProvider></ClerkProvider>}
-export default function App(){if(!clerkPubKey)throw new Error("Missing VITE_CLERK_PUBLISHABLE_KEY in .env file");return <QueryClientProvider client={queryClient}><WouterRouter base={basePath}><RoutedApp/></WouterRouter></QueryClientProvider>}
+export default function App(){if(!clerkPubKey)throw new Error("Missing VITE_CLERK_PUBLISHABLE_KEY in .env file");return <QueryClientProvider client={queryClient}><Aurora/><WouterRouter base={basePath}><RoutedApp/></WouterRouter></QueryClientProvider>}
